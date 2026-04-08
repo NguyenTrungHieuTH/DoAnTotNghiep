@@ -10,15 +10,16 @@ const DoctorMedicalRecords = () => {
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
-        // Load medical records
         loadRecords()
     }, [])
 
-    const loadRecords = () => {
+    const loadRecords = async () => {
         try {
             setLoading(true)
-            const allRecords = medicalRecordsService.getAllRecords()
-            setRecords(allRecords.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)))
+            const allRecords = await medicalRecordsService.getAllRecords()
+            // Ensure we have an array (API might return { data: [...] } or similar)
+            const arr = Array.isArray(allRecords) ? allRecords : (allRecords && allRecords.data ? allRecords.data : [])
+            setRecords((arr || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)))
         } catch (error) {
             console.error('Error loading records:', error)
         } finally {
@@ -29,22 +30,25 @@ const DoctorMedicalRecords = () => {
     // Group and organize records by owner and pet
     const groupedData = useMemo(() => {
         const ownerMap = {}
-        
         records.forEach(record => {
-            const ownerKey = `${record.patient.owner}-${record.patient.number}`
+            if (!record || !record.patient) return
+            const ownerName = record.patient.owner || 'Không rõ'
+            const ownerPhone = record.patient.number || ''
+            const ownerKey = `${ownerName}-${ownerPhone}`
+
             if (!ownerMap[ownerKey]) {
                 ownerMap[ownerKey] = {
-                    owner: record.patient.owner,
-                    phone: record.patient.number,
+                    owner: ownerName,
+                    phone: ownerPhone,
                     pets: {}
                 }
             }
-            
-            const petName = record.patient.petName
+
+            const petName = record.patient.petName || 'Không rõ'
             if (!ownerMap[ownerKey].pets[petName]) {
                 ownerMap[ownerKey].pets[petName] = []
             }
-            
+
             ownerMap[ownerKey].pets[petName].push(record)
         })
         
@@ -56,17 +60,17 @@ const DoctorMedicalRecords = () => {
         return Object.values(groupedData).filter(owner => {
             const searchLower = searchTerm.toLowerCase()
             return (
-                owner.owner.toLowerCase().includes(searchLower) ||
-                owner.phone.toLowerCase().includes(searchLower)
+                (owner.owner || '').toLowerCase().includes(searchLower) ||
+                (owner.phone || '').toLowerCase().includes(searchLower)
             )
         })
     }, [groupedData, searchTerm])
 
-    const handleDelete = (recordId) => {
+    const handleDelete = async (recordId) => {
         if (window.confirm('Bạn có chắc muốn xóa hồ sơ này?')) {
             try {
-                medicalRecordsService.deleteRecord(recordId)
-                loadRecords()
+                await medicalRecordsService.deleteRecord(recordId)
+                await loadRecords()
                 setSelectedOwner(null)
                 setSelectedPet(null)
             } catch (error) {

@@ -1,75 +1,104 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Users } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import { api } from '../../utils/apiClient'
+import { useConsultation } from '../../context/ConsultationContext'
 
 const DoctorWaitingRoom = () => {
     const navigate = useNavigate()
-    const [queue] = useState([
-        {
-            id: 101,
-            number: 'A-001',
-            petName: 'Mèo Miêu',
-            owner: 'Nguyễn Văn A',
-            status: 'waiting',
-            notes: 'Khám tổng quát',
-            purpose: 'khám-bệnh'
-        },
-        {
-            id: 102,
-            number: 'A-002',
-            petName: 'Chó Vàng',
-            owner: 'Trần Thị B',
-            status: 'waiting',
-            notes: 'Tiêm vắc xin 5 trong 1',
-            purpose: 'chích-ngừa'
-        },
-        {
-            id: 103,
-            number: 'A-003',
-            petName: 'Thỏ Bông',
-            owner: 'Lê C',
-            status: 'waiting',
-            notes: 'Tắm và cắt tỉa lông',
-            purpose: 'tắm-làm-đẹp'
-        }
-    ])
+    const [queue, setQueue] = useState([])
 
-    // Đếm số ca đã được gọi (lưu trong localStorage để khi quay lại vẫn tiếp tục)
-    const [calledCount, setCalledCount] = useState(() => {
+    const loadQueue = async () => {
         try {
-            const saved = localStorage.getItem('doctorCalledCount')
-            const n = parseInt(saved || '0', 10)
-            return Number.isNaN(n) ? 0 : n
+            const data = await api.get('/check-ins?status=checked-in')
+            const mapped = (data || []).map((c) => {
+                let details = {}
+                if (c.detailsJson) {
+                    try {
+                        details = JSON.parse(c.detailsJson)
+                    } catch (e) {
+                        console.error('Failed to parse check-in detailsJson in WaitingRoom', e)
+                    }
+                }
+                const number = details.orderNum || `A-${String(c.id).padStart(3, '0')}`
+                return {
+                    id: c.id,
+                    number,
+                    petName: details.pet || c.petName,
+                    owner: details.owner || c.ownerName,
+                    ownerId: c.ownerId,
+                    petId: c.petId,
+                    doctorName: c.doctorName,
+                    status: c.status,
+                    notes: details.notes || details.purpose || c.purpose || '',
+                    purpose: details.purpose || c.purpose || ''
+                }
+            })
+            setQueue(mapped)
         } catch (e) {
-            return 0
+            console.error('Failed to load waiting room queue', e)
         }
-    })
-
-    const resetQueue = () => {
-        try {
-            localStorage.removeItem('doctorCalledCount')
-        } catch (e) {}
-        setCalledCount(0)
     }
 
-    const callNext = () => {
-        const next = queue[calledCount]
+    useEffect(() => {
+        loadQueue()
+    }, [])
+
+    const resetQueue = async () => {
+        try {
+            // Optional: mark all current check-ins as completed/cancelled; for now just reload
+            await loadQueue()
+        } catch (e) {
+            console.error('Failed to reset queue', e)
+        }
+    }
+
+    const { setConsultation } = useConsultation()
+
+    const callNext = async () => {
+        const next = queue[0]
         if (!next) {
             alert('Không còn bệnh nhân đang chờ')
             return
         }
 
-        // Cập nhật số ca đã gọi (lưu để lần sau quay lại tiếp tục)
-        setCalledCount(prev => {
-            const updated = prev + 1
-            try {
-                localStorage.setItem('doctorCalledCount', String(updated))
-            } catch (e) {}
-            return updated
-        })
+        try {
+            await api.put(`/check-ins/${next.id}`, { status: 'waiting' })
 
-        // Điều hướng sang màn hình khám với thông tin lịch hẹn
-        navigate('/doctor/consultation', { state: { appointment: { ...next, status: 'in-progress' } } })
+            // persist appointment into consultation context so it survives tab switches
+            setConsultation && setConsultation({
+                appointment: {
+                    id: next.id,
+                    petName: next.petName,
+                    owner: next.owner,
+                    petId: next.petId,
+                    ownerId: next.ownerId,
+                    doctorName: next.doctorName,
+                    purpose: next.purpose,
+                    status: 'in-progress'
+                },
+                form: null
+            })
+
+            navigate('/doctor/consultation', {
+                state: {
+                    appointment: {
+                        id: next.id,
+                        petName: next.petName,
+                        owner: next.owner,
+                        petId: next.petId,
+                        ownerId: next.ownerId,
+                        doctorName: next.doctorName,
+                        purpose: next.purpose,
+                        status: 'in-progress'
+                    }
+                }
+            })
+
+            await loadQueue()
+        } catch (e) {
+            console.error('Failed to call next patient', e)
+        }
     }
 
     return (
@@ -77,7 +106,7 @@ const DoctorWaitingRoom = () => {
             <div className="panel-header">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-900">Phòng chờ khám</h1>
-                    <p className="text-slate-500 mt-1">Số người đang chờ: {Math.max(queue.length - calledCount, 0)}</p>
+                    <p className="text-slate-500 mt-1">Số người đang chờ: {queue.length}</p>
                 </div>
                 <div className="flex items-center gap-3">
                     <button
@@ -104,10 +133,9 @@ const DoctorWaitingRoom = () => {
                         </tr>
                     </thead>
                     <tbody>
-                        {queue.map((item, index) => {
-                            const isCalled = index < calledCount
-                            const statusLabel = isCalled ? 'Đã gọi' : 'Đang chờ'
-                            const statusClass = isCalled ? 'bg-yellow-100 text-yellow-800' : 'bg-blue-100 text-blue-800'
+                        {queue.map((item) => {
+                            const statusLabel = 'Đang chờ'
+                            const statusClass = 'bg-blue-100 text-blue-800'
                             return (
                                 <tr key={item.id} className="table-row">
                                     <td className="px-6 py-4 text-sm text-gray-900 font-medium">{item.number}</td>

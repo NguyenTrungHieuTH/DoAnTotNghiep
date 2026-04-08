@@ -1,22 +1,22 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Search, Plus, Edit3, Trash2, Eye } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const ReceptionistServices = () => {
-    const [services, setServices] = useState([
-        { id: 1, name: 'Khám tổng quát', price: 200000, duration: 30, animals: ['Chó', 'Mèo'], description: 'Kiểm tra sức khỏe tổng quát, do nhiệt độ, nhịp tim, nghe phổi' },
-        { id: 2, name: 'Tiêm phòng đại', price: 150000, duration: 15, animals: ['Chó', 'Mèo'], description: 'Tiêm phòng bệnh dại cho chó mèo, có giấy chứng nhận' },
-        { id: 3, name: 'Vệ sinh răng', price: 300000, duration: 45, animals: ['Chó', 'Mèo'], description: 'Vệ sinh, làm sạch răng và kiểm tra sức khỏe miệng' },
-        { id: 4, name: 'Phẫu thuật triệt sản', price: 1500000, duration: 60, animals: ['Chó', 'Mèo'], description: 'Phẫu thuật triệt sản cho chó mèo, an toàn và chuyên nghiệp' },
-        { id: 5, name: 'Tiêm phòng dại', price: 180000, duration: 15, animals: ['Chó', 'Mèo'], description: 'Tiêm phòng dại, bảo vệ cho thú nuôi của bạn' },
-        { id: 6, name: 'Xin chứng chỉ sức khỏe', price: 100000, duration: 20, animals: ['Chó', 'Mèo'], description: 'Cấp chứng chỉ sức khỏe cho thú nuôi' },
-        { id: 7, name: 'Điều trị vôi chanh', price: 250000, duration: 30, animals: ['Chó', 'Mèo'], description: 'Điều trị vôi chanh trên da thú nuôi' },
-        { id: 8, name: 'Điều trị vảy phấn', price: 200000, duration: 25, animals: ['Chó', 'Mèo'], description: 'Điều trị viêm da do vảy phấn Malassezia' },
-        { id: 9, name: 'Cắt móng', price: 50000, duration: 10, animals: ['Chó', 'Mèo'], description: 'Cắt móng an toàn và chuyên nghiệp' },
-        { id: 10, name: 'Tắm gội', price: 150000, duration: 45, animals: ['Chó', 'Mèo'], description: 'Tắm gội sạch sẽ với các sản phẩm chất lượng cao' },
-        { id: 11, name: 'Cạo lông', price: 300000, duration: 60, animals: ['Chó', 'Mèo'], description: 'Cạo lông chuyên nghiệp, làm gọn gàng và thoải mái' },
-        { id: 12, name: 'Điều trị bệnh ngoài da', price: 400000, duration: 40, animals: ['Chó', 'Mèo'], description: 'Điều trị các bệnh ngoài da phổ biến' }
-    ])
+    const [services, setServices] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
+    useEffect(() => {
+        const loadServices = async () => {
+            const data = await api.get('/services')
+            const mapped = (data || []).map((svc) => ({
+                ...svc,
+                animals: svc.animals || []
+            }))
+            setServices(mapped)
+        }
+        loadServices()
+    }, [])
+
 
     const [showModal, setShowModal] = useState(false)
     const [formId, setFormId] = useState(null)
@@ -51,21 +51,33 @@ const ReceptionistServices = () => {
 
     const closeModal = () => setShowModal(false)
 
-    const handleSave = (e) => {
+    const handleSave = async (e) => {
         e.preventDefault()
         if (!formName.trim() || !formPrice || !formDuration || formAnimals.length === 0) return
 
         if (formId) {
-            setServices(prev => prev.map(s => s.id === formId ? { ...s, name: formName.trim(), price: parseInt(formPrice), duration: parseInt(formDuration), animals: formAnimals, description: formDescription.trim() } : s))
+            const updated = await api.put(`/services/${formId}`, {
+                name: formName.trim(),
+                price: parseInt(formPrice),
+                duration: parseInt(formDuration),
+                description: formDescription.trim()
+            })
+            setServices(prev => prev.map(s => s.id === formId ? { ...updated, animals: formAnimals } : s))
         } else {
-            const newService = { id: Date.now(), name: formName.trim(), price: parseInt(formPrice), duration: parseInt(formDuration), animals: formAnimals, description: formDescription.trim() }
-            setServices(prev => [newService, ...prev])
+            const created = await api.post('/services', {
+                name: formName.trim(),
+                price: parseInt(formPrice),
+                duration: parseInt(formDuration),
+                description: formDescription.trim()
+            })
+            setServices(prev => [{ ...created, animals: formAnimals }, ...prev])
         }
         closeModal()
     }
 
-    const handleDelete = (id) => {
+    const handleDelete = async (id) => {
         if (!confirm('Bạn có chắc chắn muốn xóa dịch vụ này?')) return
+        await api.delete(`/services/${id}`)
         setServices(prev => prev.filter(s => s.id !== id))
     }
 

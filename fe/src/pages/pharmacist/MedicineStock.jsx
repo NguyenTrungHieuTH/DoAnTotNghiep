@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Plus, Edit3, Trash2 } from 'lucide-react';
+import { api } from '../../utils/apiClient';
 
 const MedicineStock = () => {
   const [medicines, setMedicines] = useState([]);
@@ -15,9 +16,9 @@ const MedicineStock = () => {
     loadMedicines();
   }, []);
 
-  const loadMedicines = () => {
-    const stored = JSON.parse(localStorage.getItem('medicines') || '[]');
-    setMedicines(stored);
+  const loadMedicines = async () => {
+    const data = await api.get('/medicines');
+    setMedicines(data || []);
   };
 
   const filtered = medicines.filter(m =>
@@ -44,38 +45,36 @@ const MedicineStock = () => {
 
   const closeModal = () => setShowModal(false);
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!formName.trim() || !formUnit.trim()) return;
 
     if (formId) {
-      setMedicines(prev => prev.map(m => 
-        m.id === formId 
-          ? { ...m, name: formName.trim(), unit: formUnit.trim(), costPerUnit: parseInt(formCostPerUnit) || 0, note: formNote.trim() } 
-          : m
-      ));
+      const updated = await api.put(`/medicines/${formId}`, {
+        name: formName.trim(),
+        unit: formUnit.trim(),
+        costPerUnit: parseInt(formCostPerUnit) || 0,
+        note: formNote.trim()
+      });
+      setMedicines(prev => prev.map(m => m.id === formId ? updated : m));
     } else {
-      const newMed = { 
-        id: Date.now(), 
-        name: formName.trim(), 
-        unit: formUnit.trim(), 
+      const created = await api.post('/medicines', {
+        name: formName.trim(),
+        unit: formUnit.trim(),
         quantity: 0,
         costPerUnit: parseInt(formCostPerUnit) || 0,
-        note: formNote.trim() 
-      };
-      setMedicines(prev => [newMed, ...prev]);
+        note: formNote.trim()
+      });
+      setMedicines(prev => [created, ...prev]);
     }
     closeModal();
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (!window.confirm('Bạn có chắc chắn muốn xóa thuốc này?')) return;
+    await api.delete(`/medicines/${id}`);
     setMedicines(prev => prev.filter(m => m.id !== id));
   };
-
-  useEffect(() => {
-    localStorage.setItem('medicines', JSON.stringify(medicines));
-  }, [medicines]);
 
   const totalValue = medicines.reduce((sum, m) => sum + (m.quantity * (m.costPerUnit || 0)), 0);
   const lowStockCount = medicines.filter(m => m.quantity < 50).length;

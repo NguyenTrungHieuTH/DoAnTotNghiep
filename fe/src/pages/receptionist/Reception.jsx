@@ -2,26 +2,20 @@ import React, { useState, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Plus, Search, Clock, X, CreditCard } from 'lucide-react'
 import { medicalRecordsService } from '../../utils/medicalRecordsService'
+import { api } from '../../utils/apiClient'
 
 const ReceptionistReception = () => {
-    const [checkIns, setCheckIns] = useState([
-        { id: 1, pet: 'Mèo Miêu', owner: 'Nguyễn Văn A', time: '09:15 AM', status: 'checked-in' },
-        { id: 2, pet: 'Chó Vàng', owner: 'Trần Thị B', time: '10:45 AM', status: 'waiting' },
-        { id: 3, pet: 'Chó Đen', owner: 'Lê Văn C', time: '11:20 AM', status: 'completed' }
-    ])
+    const [checkIns, setCheckIns] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
 
     // Modal / form state for new check-in
     const [showModal, setShowModal] = useState(false)
     const [petName, setPetName] = useState('')
     const [ownerName, setOwnerName] = useState('')
-    // phone search + owners mock
+    const [petSpecies, setPetSpecies] = useState('')
+    // phone search + owners (loaded from API)
     const [phoneNumber, setPhoneNumber] = useState('')
-    const [owners, setOwners] = useState([
-        { id: 1, name: 'Nguyễn Văn A', phone: '0901234567', address: '123 Đường ABC, Quận 1' },
-        { id: 2, name: 'Trần Thị B', phone: '0912345678', address: '456 Đường XYZ, Quận 2' },
-        { id: 3, name: 'Lê Văn C', phone: '0923456789', address: '789 Đường DEF, Quận 3' }
-    ])
+    const [owners, setOwners] = useState([])
     const [isNewOwner, setIsNewOwner] = useState(false)
     const [ownerSearchNotFound, setOwnerSearchNotFound] = useState(false)
     const [ownerStep, setOwnerStep] = useState('search') // 'search' | 'createOwner' | 'createPet' | 'createExam'
@@ -31,12 +25,8 @@ const ReceptionistReception = () => {
     const [ownerEmail, setOwnerEmail] = useState('')
     const [ownerAddress, setOwnerAddress] = useState('')
 
-    // Pets mock data
-    const [pets, setPets] = useState([
-        { id: 1, ownerId: 1, name: 'Mèo Miêu', species: 'Mèo', breed: 'Anh lông dài', age: '2', gender: 'male' },
-        { id: 2, ownerId: 1, name: 'Chó Vàng', species: 'Chó', breed: 'Poodle', age: '3', gender: 'female' },
-        { id: 3, ownerId: 2, name: 'Chó Đen', species: 'Chó', breed: 'Becgie', age: '1', gender: 'male' }
-    ])
+    // Pets data (loaded from API)
+    const [pets, setPets] = useState([])
     const [selectedPetId, setSelectedPetId] = useState(null)
     const [showAddPetForm, setShowAddPetForm] = useState(false)
     const [petEditId, setPetEditId] = useState(null)
@@ -48,11 +38,8 @@ const ReceptionistReception = () => {
     const [newPetBreed, setNewPetBreed] = useState('')
     const [newPetAge, setNewPetAge] = useState('')
     const [newPetGender, setNewPetGender] = useState('')
-    // Exam step fields
-    const [doctors] = useState([
-        { id: 1, name: 'Dr. Nguyễn Văn A', room: 'Phòng 101' },
-        { id: 2, name: 'Dr. Trần Thị B', room: 'Phòng 102' }
-    ])
+    // Exam step fields - doctors loaded from users API or separate endpoint
+    const [doctors, setDoctors] = useState([])
     const [examDate, setExamDate] = useState('')
     const [examTime, setExamTime] = useState('')
     const [examDoctor, setExamDoctor] = useState('')
@@ -71,8 +58,8 @@ const ReceptionistReception = () => {
     const [medicinesCost, setMedicinesCost] = useState(0)
 
     const filteredCheckIns = checkIns.filter(check =>
-        check.pet.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        check.owner.toLowerCase().includes(searchTerm.toLowerCase())
+        (check.pet || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (check.owner || '').toLowerCase().includes(searchTerm.toLowerCase())
     )
 
     const [activeTab, setActiveTab] = useState('waitlist') // 'waitlist' | 'inExam' | 'toPay'
@@ -81,29 +68,87 @@ const ReceptionistReception = () => {
     const inExam = checkIns.filter(c => c.status === 'waiting')
     const toPay = checkIns.filter(c => c.status === 'completed')
 
-    // Đồng bộ danh sách check-in với localStorage để các màn khác (như Lịch sử thanh toán) có thể đọc được
     useEffect(() => {
-        try {
-            const stored = JSON.parse(localStorage.getItem('checkIns') || '[]')
-            if (stored && Array.isArray(stored) && stored.length > 0) {
-                setCheckIns(stored)
-            } else {
-                // Nếu chưa có gì trong localStorage, lưu danh sách mặc định hiện tại vào
-                localStorage.setItem('checkIns', JSON.stringify(checkIns))
+        const loadCheckIns = async () => {
+            try {
+                const data = await api.get('/check-ins')
+                const mapped = (data || []).map((c) => {
+                    let details = {}
+                    if (c.detailsJson) {
+                        try {
+                            details = JSON.parse(c.detailsJson)
+                        } catch (e) {
+                            console.error('Failed to parse check-in detailsJson', e)
+                        }
+                    }
+                    return {
+                        id: c.id,
+                        ownerId: c.ownerId,
+                        petId: c.petId,
+                        appointmentId: c.appointmentId,
+                        pet: details.pet || c.petName,
+                        owner: details.owner || c.ownerName,
+                        date: details.date || c.date || '',
+                        time: details.time || c.time || '',
+                        status: c.status,
+                        orderNum: details.orderNum || '',
+                        doctor: details.doctor || c.doctorName || '',
+                        reason: details.reason || c.purpose || '',
+                        medicines: details.medicines || []
+                    }
+                })
+                setCheckIns(mapped)
+            } catch (e) {
+                console.error('Failed to load check-ins from API', e)
             }
-        } catch (e) {
-            console.error('Failed to load check-ins from localStorage', e)
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+
+        loadCheckIns()
+        // Load owners, pets and doctors from API
+        const loadLookups = async () => {
+            try {
+                const ownersData = await api.get('/owners')
+                setOwners(ownersData || [])
+            } catch (e) {
+                console.error('Failed to load owners', e)
+            }
+            try {
+                const petsData = await api.get('/pets')
+                setPets(petsData || [])
+            } catch (e) {
+                console.error('Failed to load pets', e)
+            }
+            try {
+                const docs = await api.get('/users?role=doctor')
+                setDoctors(docs || [])
+                if (docs && docs.length > 0) {
+                    setExamDoctor(docs[0].name)
+                    setExamRoom(docs[0].room || '')
+                }
+            } catch (e) {
+                console.error('Failed to load doctors', e)
+            }
+        }
+        loadLookups()
     }, [])
 
+    // Auto-fill date/time when entering exam creation step
     useEffect(() => {
-        try {
-            localStorage.setItem('checkIns', JSON.stringify(checkIns))
-        } catch (e) {
-            console.error('Failed to save check-ins to localStorage', e)
+        if (ownerStep === 'createExam') {
+            if (!examDate) {
+                setExamDate(new Date().toISOString().slice(0, 10))
+            }
+            if (!examTime) {
+                const d = new Date()
+                setExamTime(d.toTimeString().slice(0,5))
+            }
+            // ensure examDoctor is set (but remain hidden in UI)
+            if (!examDoctor && doctors && doctors.length > 0) {
+                setExamDoctor(doctors[0].name)
+                setExamRoom(doctors[0].room || '')
+            }
         }
-    }, [checkIns])
+    }, [ownerStep])
 
     const formatCurrentTime = () => {
         const now = new Date()
@@ -136,6 +181,7 @@ const ReceptionistReception = () => {
         setExamPurpose('')
         setPetWeight('')
         setOwnerPhone('')
+        setPetSpecies('')
         setSubmittedExam(null)
         setCurrentOwnerId(null)
         setSelectedPetId(null)
@@ -149,25 +195,99 @@ const ReceptionistReception = () => {
     }
 
     // submit when on search step (quick check-in)
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault()
         if (!petName.trim() || !ownerName.trim()) return
 
-        // If creating a new owner via quick flow, add to owners list
-        if (isNewOwner && ownerSearchNotFound) {
-            const newOwner = { id: Date.now(), name: ownerName.trim(), phone: phoneNumber.trim(), email: ownerEmail, address: ownerAddress }
-            setOwners(prev => [newOwner, ...prev])
-        }
+        try {
+            // Generate order number and date for quick check-in
+            const orderNum = `PK${Date.now().toString().slice(-6)}`
+            const currentDate = new Date().toISOString().slice(0,10)
 
-        const newCheck = {
-            id: Date.now(),
-            pet: petName.trim(),
-            owner: ownerName.trim(),
-            time: formatCurrentTime(),
-            status: 'checked-in'
-        }
+            // Find existing owner or create new one
+            let ownerId = null
+            let foundOwner = owners.find(o => o.name === ownerName.trim() || o.phone === phoneNumber.trim())
+            
+            if (foundOwner) {
+                ownerId = foundOwner.id
+            } else if (isNewOwner && ownerSearchNotFound) {
+                // Create new owner in backend if it doesn't exist
+                try {
+                    const createdOwner = await api.post('/owners', {
+                        name: ownerName.trim(),
+                        phone: phoneNumber.trim(),
+                        email: ownerEmail.trim(),
+                        address: ownerAddress.trim()
+                    })
+                    ownerId = createdOwner.id
+                    setOwners(prev => [createdOwner, ...prev])
+                } catch (err) {
+                    console.error('Failed to create owner for quick check-in', err)
+                    // If owner creation fails, still proceed with NULL ownerId
+                }
+            }
 
-        setCheckIns(prev => [newCheck, ...prev])
+            // Find existing pet or create new one if owner exists
+            let petId = null
+            if (ownerId) {
+                let foundPet = pets.find(p => p.ownerId === ownerId && p.name === petName.trim())
+                if (foundPet) {
+                    petId = foundPet.id
+                } else {
+                    // Create pet under owner if it doesn't exist
+                    try {
+                        const createdPet = await api.post('/pets', {
+                            ownerId,
+                            ownerName: ownerName.trim(),
+                            name: petName.trim(),
+                            species: petSpecies.trim() || '' // Quick check-in species
+                        })
+                        petId = createdPet.id
+                        setPets(prev => [createdPet, ...prev])
+                    } catch (err) {
+                        console.error('Failed to create pet for quick check-in', err)
+                        // If pet creation fails, continue with NULL petId
+                    }
+                }
+            }
+
+            const created = await api.post('/check-ins', {
+                petName: petName.trim(),
+                ownerName: ownerName.trim(),
+                ownerId: ownerId,
+                petId: petId,
+                date: currentDate,
+                time: formatCurrentTime(),
+                status: 'checked-in',
+                details: {
+                    pet: petName.trim(),
+                    owner: ownerName.trim(),
+                    time: formatCurrentTime(),
+                    date: currentDate,
+                    species: petSpecies.trim() || '',
+                    orderNum
+                }
+            })
+
+            const mapped = {
+                id: created.id,
+                ownerId: created.ownerId,
+                petId: created.petId,
+                appointmentId: created.appointmentId,
+                pet: created.petName,
+                owner: created.ownerName,
+                date: created.date || currentDate,
+                time: created.time || formatCurrentTime(),
+                status: created.status,
+                orderNum: created.detailsJson ? (JSON.parse(created.detailsJson || '{}').orderNum || '') : orderNum,
+                species: created.detailsJson ? (JSON.parse(created.detailsJson || '{}').species || '') : (petSpecies || ''),
+                doctor: created.doctorName || '',
+                reason: created.purpose || ''
+            }
+            setCheckIns(prev => [mapped, ...prev])
+        } catch (err) {
+            console.error('Failed to create check-in', err)
+        }
         closeModal()
     }
 
@@ -238,15 +358,26 @@ const ReceptionistReception = () => {
     const handleCreateOwner = (e) => {
         e.preventDefault()
         if (!ownerName.trim() || !phoneNumber.trim()) return
-        const newOwner = { id: Date.now(), name: ownerName.trim(), phone: phoneNumber.trim(), email: ownerEmail.trim(), address: ownerAddress.trim() }
-        setOwners(prev => [newOwner, ...prev])
-        setIsNewOwner(false)
-        setOwnerSearchNotFound(false)
-        setCurrentOwnerId(newOwner.id)
-        setOwnerName(newOwner.name)
-        setOwnerPhone(phoneNumber.trim())
-        setOwnerAddress(ownerAddress.trim())
-        setOwnerStep('createPet')
+        ;(async () => {
+            try {
+                const created = await api.post('/owners', {
+                    name: ownerName.trim(),
+                    phone: phoneNumber.trim(),
+                    email: ownerEmail.trim(),
+                    address: ownerAddress.trim()
+                })
+                setOwners(prev => [created, ...prev])
+                setIsNewOwner(false)
+                setOwnerSearchNotFound(false)
+                setCurrentOwnerId(created.id)
+                setOwnerName(created.name)
+                setOwnerPhone(created.phone || phoneNumber.trim())
+                setOwnerAddress(created.address || ownerAddress.trim())
+                setOwnerStep('createPet')
+            } catch (err) {
+                console.error('Failed to create owner', err)
+            }
+        })()
     }
 
     const handleAddPet = (e) => {
@@ -258,19 +389,35 @@ const ReceptionistReception = () => {
             const foundOwner = owners.find(o => o.phone === phoneNumber.trim() || o.name === ownerName.trim())
             ownerId = foundOwner ? foundOwner.id : Date.now()
         }
-
-        const newPetData = {
-            id: Date.now(),
+        const payload = {
             ownerId,
+            ownerName: ownerName.trim(),
             name: newPetName.trim(),
             species: newPetSpecies.trim(),
             breed: newPetBreed.trim(),
             age: newPetAge.trim(),
             gender: newPetGender
         }
-
-        setPets(prev => [newPetData, ...prev])
-        setSelectedPetId(newPetData.id)
+        ;(async () => {
+            try {
+                const created = await api.post('/pets', payload)
+                setPets(prev => [created, ...prev])
+                setSelectedPetId(created.id)
+            } catch (err) {
+                console.error('Failed to create pet', err)
+                const newPetData = {
+                    id: Date.now(),
+                    ownerId,
+                    name: newPetName.trim(),
+                    species: newPetSpecies.trim(),
+                    breed: newPetBreed.trim(),
+                    age: newPetAge.trim(),
+                    gender: newPetGender
+                }
+                setPets(prev => [newPetData, ...prev])
+                setSelectedPetId(newPetData.id)
+            }
+        })()
         // prefill exam date/time with today/now and move directly to exam
         setExamDate(() => {
             const d = new Date()
@@ -285,54 +432,149 @@ const ReceptionistReception = () => {
         setOwnerStep('createExam')
     }
 
-    const handleAcceptExam = (e) => {
+    const handleAcceptExam = async (e) => {
         e.preventDefault()
         if (!selectedPetId || !ownerName.trim()) return
 
         const selectedPet = pets.find(p => p.id === selectedPetId)
         if (!selectedPet) return
 
-        const newCheck = {
-            id: Date.now(),
-            pet: selectedPet.name.trim(),
-            owner: ownerName.trim(),
-            time: `${examTime}`,
-            date: examDate,
-            doctor: examDoctor,
-            room: examRoom,
-            purpose: examPurpose,
-            petWeight: petWeight,
-            petGender: selectedPet.gender,
-            ownerPhone: ownerPhone,
-            ownerAddress: ownerAddress,
-            status: 'checked-in'
-        }
+        try {
+            const details = {
+                pet: selectedPet.name.trim(),
+                owner: ownerName.trim(),
+                time: `${examTime}`,
+                date: examDate,
+                doctor: examDoctor,
+                room: examRoom,
+                purpose: examPurpose,
+                petWeight: petWeight,
+                petGender: selectedPet.gender,
+                ownerPhone: ownerPhone,
+                species: selectedPet.species || petSpecies.trim() || '',
+                ownerAddress: ownerAddress
+            }
 
-        setCheckIns(prev => [newCheck, ...prev])
-        // Generate order number and show receipt
-        const orderNum = `PK${Date.now().toString().slice(-6)}`
-        setSubmittedExam({
-            ...newCheck,
-            orderNum
-        })
+            // Ensure owner exists in backend
+            let ownerIdToUse = currentOwnerId
+            if (!ownerIdToUse) {
+                try {
+                    const createdOwner = await api.post('/owners', { name: ownerName.trim(), phone: ownerPhone, email: ownerEmail, address: ownerAddress })
+                    ownerIdToUse = createdOwner.id
+                    setCurrentOwnerId(ownerIdToUse)
+                    setOwners(prev => [createdOwner, ...prev])
+                } catch (e) {
+                    console.error('Failed to create owner before check-in', e)
+                }
+            }
+
+            // Ensure pet exists in backend
+            let petIdToUse = selectedPet.id
+            if (!petIdToUse || typeof petIdToUse !== 'number' || petIdToUse < 1) {
+                    try {
+                    const createdPet = await api.post('/pets', { ownerId: ownerIdToUse, ownerName: ownerName.trim(), name: selectedPet.name, species: selectedPet.species || petSpecies || '' })
+                    petIdToUse = createdPet.id
+                    setPets(prev => [createdPet, ...prev])
+                    setSelectedPetId(createdPet.id)
+                } catch (e) {
+                    console.error('Failed to create pet before check-in', e)
+                }
+            }
+
+            const created = await api.post('/check-ins', {
+                petId: petIdToUse,
+                ownerId: ownerIdToUse,
+                petName: selectedPet.name.trim(),
+                ownerName: ownerName.trim(),
+                doctorName: examDoctor,
+                date: examDate,
+                time: examTime,
+                purpose: examPurpose,
+                status: 'checked-in',
+                details
+            })
+
+            // Prefer details returned by server (created.detailsJson) but fall back to local `details`
+            let detailsObj = details
+            try {
+                if (created.detailsJson) {
+                    detailsObj = JSON.parse(created.detailsJson || '{}')
+                }
+            } catch (e) {
+                // keep fallback `details`
+                detailsObj = details
+            }
+
+            // compute fallback orderNum locally when backend hasn't returned one yet
+            let orderNumValue = created.orderNum || ''
+            if (!orderNumValue) {
+                const sameDayCount = checkIns.filter(c => (c.date || '') === (created.date || examDate)).length
+                const seq = String(sameDayCount + 1).padStart(3, '0')
+                orderNumValue = seq // display as 3-digit sequence like "001"
+            }
+
+            const mapped = {
+                id: created.id,
+                pet: created.petName,
+                owner: created.ownerName,
+                date: created.date || examDate,
+                time: created.time || `${examTime}`,
+                status: created.status,
+                orderNum: orderNumValue,
+                species: detailsObj.species || selectedPet.species || petSpecies || '',
+                doctor: created.doctorName || examDoctor || detailsObj.doctor || '',
+                reason: created.purpose || examPurpose || detailsObj.purpose || detailsObj.reason || '',
+                purpose: detailsObj.purpose || created.purpose || examPurpose || detailsObj.reason || '',
+                petGender: detailsObj.petGender || selectedPet.gender || '',
+                petWeight: detailsObj.petWeight || petWeight || '',
+                ownerPhone: detailsObj.ownerPhone || ownerPhone || '',
+                ownerAddress: detailsObj.ownerAddress || ownerAddress || '',
+                room: detailsObj.room || examRoom || ''
+            }
+
+            setCheckIns(prev => [mapped, ...prev])
+            setSubmittedExam(mapped)
+            // Auto-print after successful accept
+            setTimeout(() => {
+                handlePrintExam()
+            }, 250)
+        } catch (err) {
+            console.error('Failed to create exam check-in', err)
+        }
     }
 
     const handleAddPetFromExam = (e) => {
         e.preventDefault()
         if (!newPetName.trim() || !newPetSpecies.trim()) return
-
-        const newPetData = {
-            id: Date.now(),
+        const payload = {
             ownerId: currentOwnerId,
+            ownerName: ownerName.trim(),
             name: newPetName.trim(),
             species: newPetSpecies.trim(),
             breed: newPetBreed.trim(),
             age: newPetAge.trim(),
             gender: newPetGender
         }
-
-        setPets(prev => [newPetData, ...prev])
-        setSelectedPetId(newPetData.id)
+        ;(async () => {
+            try {
+                const created = await api.post('/pets', payload)
+                setPets(prev => [created, ...prev])
+                setSelectedPetId(created.id)
+            } catch (err) {
+                console.error('Failed to create pet', err)
+                const newPetData = {
+                    id: Date.now(),
+                    ownerId: currentOwnerId,
+                    name: newPetName.trim(),
+                    species: newPetSpecies.trim(),
+                    breed: newPetBreed.trim(),
+                    age: newPetAge.trim(),
+                    gender: newPetGender
+                }
+                setPets(prev => [newPetData, ...prev])
+                setSelectedPetId(newPetData.id)
+            }
+        })()
         setNewPetName('')
         setNewPetSpecies('')
         setNewPetBreed('')
@@ -370,19 +612,37 @@ const ReceptionistReception = () => {
             setSelectedPetId(petEditId)
             setPetEditId(null)
         } else {
-            const newPetData = {
-                id: Date.now(),
+            const payload = {
                 ownerId: currentOwnerId,
+                ownerName: ownerName.trim(),
                 name: newPetName.trim(),
                 species: newPetSpecies.trim(),
                 breed: newPetBreed.trim(),
                 age: newPetAge.trim(),
                 gender: newPetGender
             }
-            setPets(prev => [newPetData, ...prev])
-            setSelectedPetId(newPetData.id)
-            // Chuyển sang bước khám bệnh
-            setOwnerStep('createExam')
+            ;(async () => {
+                try {
+                    const created = await api.post('/pets', payload)
+                    setPets(prev => [created, ...prev])
+                    setSelectedPetId(created.id)
+                } catch (err) {
+                    console.error('Failed to create pet', err)
+                    const newPetData = {
+                        id: Date.now(),
+                        ownerId: currentOwnerId,
+                        name: newPetName.trim(),
+                        species: newPetSpecies.trim(),
+                        breed: newPetBreed.trim(),
+                        age: newPetAge.trim(),
+                        gender: newPetGender
+                    }
+                    setPets(prev => [newPetData, ...prev])
+                    setSelectedPetId(newPetData.id)
+                }
+                // Chuyển sang bước khám bệnh
+                setOwnerStep('createExam')
+            })()
         }
 
         // clear form
@@ -420,9 +680,10 @@ const ReceptionistReception = () => {
             <span class="label">Số thứ tự:</span> ${submittedExam.orderNum}
         </div>
         <div class="divider"></div>
-        <div class="info">
+            <div class="info">
             <div><span class="label">Chủ nuôi:</span> ${submittedExam.owner}</div>
             <div><span class="label">Thú nuôi:</span> ${submittedExam.pet}</div>
+            <div><span class="label">Loài:</span> ${submittedExam.species || ''}</div>
             <div><span class="label">Ngày khám:</span> ${submittedExam.date}</div>
             <div><span class="label">Giờ khám:</span> ${submittedExam.time}</div>
             <div><span class="label">Bác sĩ:</span> ${submittedExam.doctor}</div>
@@ -480,12 +741,12 @@ const ReceptionistReception = () => {
         setOwnerStep('createExam')
     }
 
-    const openPaymentModal = (checkIn) => {
+    const openPaymentModal = async (checkIn) => {
         // Tìm hồ sơ bệnh án tương ứng đã được dược sĩ cấp phát để lấy danh sách thuốc + tiền thuốc
         let dispensedMedicines = []
         let medicinesCostTotal = 0
         try {
-            const allRecords = medicalRecordsService.getAllRecords()
+            const allRecords = await medicalRecordsService.getAllRecords()
             const matched = allRecords
                 .filter(r =>
                     r.pharmacistFulfilled &&
@@ -531,7 +792,7 @@ const ReceptionistReception = () => {
         setPaymentAmount('')
     }
 
-    const handlePaymentConfirm = (e) => {
+    const handlePaymentConfirm = async (e) => {
         e.preventDefault()
         if (!paymentData || !paymentAmount) return
 
@@ -550,13 +811,23 @@ const ReceptionistReception = () => {
             orderNum: paymentData.orderNum || ''
         }
 
-        // Save to localStorage
-        const payments = JSON.parse(localStorage.getItem('payments') || '[]')
-        payments.push(payment)
-        localStorage.setItem('payments', JSON.stringify(payments))
+        await api.post('/payments', {
+            ownerId: paymentData.ownerId || null,
+            petId: paymentData.petId || null,
+            appointmentId: paymentData.appointmentId || null,
+            amount: parseInt(paymentAmount),
+            status: 'completed',
+            method: 'cash',
+            description: payment.reason || '',
+            paidAt: new Date().toISOString()
+        })
 
-        // Remove from checkIns
-        setCheckIns(prev => prev.filter(c => c.id !== paymentData.id))
+        try {
+            await api.put(`/check-ins/${paymentData.id}`, { status: 'paid' })
+            setCheckIns(prev => prev.map(c => c.id === paymentData.id ? { ...c, status: 'paid' } : c))
+        } catch (e) {
+            console.error('Failed to update check-in status to paid', e)
+        }
         
         // Print invoice
         handlePrintPayment(payment)
@@ -858,7 +1129,12 @@ const ReceptionistReception = () => {
                                         <div>
                                             <label className="block text-sm text-gray-700 mb-1">Thú nuôi</label>
                                             <div className="flex gap-2">
-                                                <select value={selectedPetId || ''} onChange={(e) => setSelectedPetId(parseInt(e.target.value))} className="flex-1 border border-gray-300 rounded px-3 py-2">
+                                                <select value={selectedPetId || ''} onChange={(e) => {
+                                                    const id = parseInt(e.target.value)
+                                                    setSelectedPetId(id)
+                                                    const pet = pets.find(p => p.id === id)
+                                                    setPetSpecies(pet ? (pet.species || '') : '')
+                                                }} className="flex-1 border border-gray-300 rounded px-3 py-2">
                                                     <option value="">Chọn thú nuôi</option>
                                                     {pets.filter(p => p.ownerId === currentOwnerId).map(pet => (
                                                         <option key={pet.id} value={pet.id}>{pet.name}</option>
@@ -902,6 +1178,10 @@ const ReceptionistReception = () => {
 
                                         {selectedPetId && (
                                             <>
+                                                <div className="mb-3">
+                                                    <label className="block text-sm text-gray-700 mb-1">Loài</label>
+                                                    <input value={petSpecies} onChange={(e) => setPetSpecies(e.target.value)} placeholder="VD: Chó, Mèo" className="w-full border border-gray-300 rounded px-3 py-2" />
+                                                </div>
                                                 <div className="grid grid-cols-3 gap-2">
                                                     <div>
                                                         <label className="block text-sm text-gray-700 mb-1">Ngày khám</label>
@@ -938,24 +1218,11 @@ const ReceptionistReception = () => {
                                                     </div>
                                                     <div>
                                                         <label className="block text-sm text-gray-700 mb-1">Bác sĩ</label>
-                                                        <select value={examDoctor} onChange={(e) => {
-                                                            setExamDoctor(e.target.value)
-                                                            const selected = doctors.find(d => d.name === e.target.value)
-                                                            setExamRoom(selected?.room || '')
-                                                        }} className="w-full border border-gray-300 rounded px-3 py-2">
-                                                            <option value="">Chọn bác sĩ</option>
-                                                            {doctors.map(d => (
-                                                                <option key={d.id} value={d.name}>{d.name}</option>
-                                                            ))}
-                                                        </select>
+                                                        <input type="text" disabled value={examDoctor} className="w-full bg-gray-50 border border-gray-200 rounded px-3 py-2 text-sm" />
                                                     </div>
                                                 </div>
 
-                                                <div className="grid grid-cols-3 gap-2">
-                                                    <div>
-                                                        <label className="block text-sm text-gray-700 mb-1">Phòng khám</label>
-                                                        <input type="text" disabled value={examRoom} className="w-full bg-blue-50 border border-blue-200 rounded px-3 py-2 text-sm font-semibold text-blue-700" />
-                                                    </div>
+                                                <div className="grid grid-cols-2 gap-2">
                                                     <div>
                                                         <label className="block text-sm text-gray-700 mb-1">Điện thoại</label>
                                                         <input type="tel" value={ownerPhone} onChange={(e) => setOwnerPhone(e.target.value)} placeholder="0901234567" className="w-full border border-gray-300 rounded px-3 py-2" />
@@ -1034,6 +1301,10 @@ const ReceptionistReception = () => {
                                     <div className="border-b pb-2">
                                         <div className="text-gray-600">Thú nuôi</div>
                                         <div className="font-semibold text-gray-900">{submittedExam.pet}</div>
+                                    </div>
+                                    <div className="border-b pb-2">
+                                        <div className="text-gray-600">Loài</div>
+                                        <div className="font-semibold text-gray-900">{submittedExam.species || 'Chưa cập nhật'}</div>
                                     </div>
                                     <div className="border-b pb-2">
                                         <div className="text-gray-600">Giới tính (Pet)</div>

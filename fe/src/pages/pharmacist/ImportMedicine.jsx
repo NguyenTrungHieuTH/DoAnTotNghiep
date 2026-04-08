@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
+import { api } from '../../utils/apiClient';
 
 const ImportMedicine = () => {
   const [medicines, setMedicines] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [transactions, setTransactions] = useState([]);
   const [formName, setFormName] = useState('');
   const [formUnit, setFormUnit] = useState('viên');
   const [formQuantity, setFormQuantity] = useState('');
@@ -13,11 +15,17 @@ const ImportMedicine = () => {
 
   useEffect(() => {
     loadMedicines();
+    loadTransactions();
   }, []);
 
-  const loadMedicines = () => {
-    const stored = JSON.parse(localStorage.getItem('medicines') || '[]');
-    setMedicines(stored);
+  const loadMedicines = async () => {
+    const data = await api.get('/medicines');
+    setMedicines(data || []);
+  };
+
+  const loadTransactions = async () => {
+    const data = await api.get('/stock-transactions?type=import');
+    setTransactions(data || []);
   };
 
   const openModal = () => {
@@ -32,62 +40,25 @@ const ImportMedicine = () => {
 
   const closeModal = () => setShowModal(false);
 
-  const handleImport = (e) => {
+  const handleImport = async (e) => {
     e.preventDefault();
     if (!formName.trim() || !formQuantity || !formCostPerUnit || !formExpiryDate || !formSupplier.trim()) return;
 
     const quantity = parseInt(formQuantity);
     const costPerUnit = parseInt(formCostPerUnit);
-    const totalCost = quantity * costPerUnit;
     const nameTrimmed = formName.trim();
-
-    // Đồng bộ với localStorage medicines một lần, rồi cập nhật state từ đó
-    const storedMedicines = JSON.parse(localStorage.getItem('medicines') || '[]');
-    let medId = null;
-    const existingIndex = storedMedicines.findIndex(m => m.name === nameTrimmed);
-
-    if (existingIndex !== -1) {
-      const existing = storedMedicines[existingIndex];
-      medId = existing.id;
-      storedMedicines[existingIndex] = {
-        ...existing,
-        unit: formUnit.trim(),
-        quantity: existing.quantity + quantity,
-        costPerUnit: costPerUnit
-      };
-    } else {
-      medId = Date.now();
-      storedMedicines.unshift({
-        id: medId,
-        name: nameTrimmed,
-        unit: formUnit.trim(),
-        quantity: quantity,
-        costPerUnit: costPerUnit,
-        note: ''
-      });
-    }
-
-    localStorage.setItem('medicines', JSON.stringify(storedMedicines));
-    setMedicines(storedMedicines);
-
-    // Lưu giao dịch nhập
-    const importTransaction = {
-      id: Date.now(),
+    await api.post('/stock-transactions', {
       type: 'import',
-      medicineId: medId,
       medicineName: nameTrimmed,
-      quantity: quantity,
-      costPerUnit: costPerUnit,
-      totalCost: totalCost,
+      unit: formUnit.trim(),
+      quantity,
+      costPerUnit,
       expiryDate: formExpiryDate,
-      supplier: formSupplier.trim(),
-      date: new Date().toLocaleDateString('vi-VN'),
-      time: new Date().toLocaleTimeString('vi-VN')
-    };
+      supplier: formSupplier.trim()
+    });
 
-    const transactions = JSON.parse(localStorage.getItem('stock_transactions') || '[]');
-    transactions.push(importTransaction);
-    localStorage.setItem('stock_transactions', JSON.stringify(transactions));
+    await loadMedicines();
+    await loadTransactions();
 
     closeModal();
   };
@@ -123,8 +94,7 @@ const ImportMedicine = () => {
             </thead>
             <tbody>
               {(() => {
-                const transactions = JSON.parse(localStorage.getItem('stock_transactions') || '[]');
-                const importTrans = transactions.filter(t => t.type === 'import');
+                const importTrans = transactions;
                 return importTrans.length === 0 ? (
                   <tr><td colSpan="7" className="p-3 text-center text-slate-500">Chưa có lần nhập nào</td></tr>
                 ) : (
@@ -134,9 +104,9 @@ const ImportMedicine = () => {
                       <td className="p-3">{t.quantity}</td>
                       <td className="p-3">{t.costPerUnit.toLocaleString('vi-VN')} VND</td>
                       <td className="p-3 font-semibold">{t.totalCost.toLocaleString('vi-VN')} VND</td>
-                      <td className="p-3">{t.expiryDate}</td>
+                      <td className="p-3">{t.expiryDate ? String(t.expiryDate).slice(0, 10) : ''}</td>
                       <td className="p-3">{t.supplier}</td>
-                      <td className="p-3">{t.date} {t.time}</td>
+                      <td className="p-3">{new Date(t.createdAt).toLocaleString('vi-VN')}</td>
                     </tr>
                   ))
                 );

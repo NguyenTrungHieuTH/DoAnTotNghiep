@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Filter } from 'lucide-react';
+import { api } from '../../utils/apiClient';
 
 const StockTransaction = () => {
   const [transactions, setTransactions] = useState([]);
@@ -10,9 +11,9 @@ const StockTransaction = () => {
     loadTransactions();
   }, []);
 
-  const loadTransactions = () => {
-    const trans = JSON.parse(localStorage.getItem('stock_transactions') || '[]');
-    setTransactions(trans.reverse());
+  const loadTransactions = async () => {
+    const trans = await api.get('/stock-transactions');
+    setTransactions(trans || []);
   };
 
   const filtered = transactions.filter(t => {
@@ -86,7 +87,7 @@ const StockTransaction = () => {
                   <td className="p-3">{t.costPerUnit.toLocaleString('vi-VN')} VND</td>
                   <td className="p-3 font-semibold">{t.totalCost.toLocaleString('vi-VN')} VND</td>
                   <td className="p-3 text-gray-600">{t.expiryDate || t.reason || '-'}</td>
-                  <td className="p-3 text-gray-600">{t.date} {t.time}</td>
+                  <td className="p-3 text-gray-600">{new Date(t.createdAt).toLocaleString('vi-VN')}</td>
                 </tr>
               ))
             )}

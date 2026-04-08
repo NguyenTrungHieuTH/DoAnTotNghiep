@@ -1,77 +1,40 @@
-import React, { useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo } from 'react'
 import { Search, Download, Filter, CreditCard, CheckCircle, Clock, AlertCircle } from 'lucide-react'
+import { api } from '../../utils/apiClient'
+import { useAuth } from '../../context/AuthContext'
 
 const CustomerPaymentHistory = () => {
-    const [paymentRecords, setPaymentRecords] = useState([
-        {
-            id: 'PAY001',
-            date: '2026-02-15',
-            petName: 'Mèo Miêu',
-            service: 'Tiêm phòng',
-            amount: 150000,
-            status: 'completed',
-            method: 'Thẻ tín dụng',
-            description: 'Khám bệnh - Tiêm phòng định kỳ',
-            transactionId: 'TXN2026021501'
-        },
-        {
-            id: 'PAY002',
-            date: '2026-01-28',
-            petName: 'Chó Vàng',
-            service: 'Kiểm tra sức khỏe',
-            amount: 200000,
-            status: 'completed',
-            method: 'Ví điện tử',
-            description: 'Kiểm tra sức khỏe định kỳ',
-            transactionId: 'TXN2026012801'
-        },
-        {
-            id: 'PAY003',
-            date: '2026-01-15',
-            petName: 'Mèo Miêu',
-            service: 'Tắm groom',
-            amount: 300000,
-            status: 'completed',
-            method: 'Tiền mặt',
-            description: 'Dịch vụ tắm groom và cắt lông',
-            transactionId: 'TXN2026011501'
-        },
-        {
-            id: 'PAY004',
-            date: '2026-02-28',
-            petName: 'Chó Vàng',
-            service: 'Cắt móng',
-            amount: 100000,
-            status: 'pending',
-            method: 'Chuyển khoản',
-            description: 'Dịch vụ cắt móng',
-            transactionId: 'TXN2026022801'
-        },
-        {
-            id: 'PAY005',
-            date: '2025-12-10',
-            petName: 'Mèo Miêu',
-            service: 'Khám-Điều trị',
-            amount: 450000,
-            status: 'completed',
-            method: 'Thẻ tín dụng',
-            description: 'Khám bệnh và điều trị viêm kết mạc',
-            transactionId: 'TXN2025121001'
-        },
-        {
-            id: 'PAY006',
-            date: '2025-11-20',
-            petName: 'Chó Vàng',
-            service: 'Khám chuyên sâu',
-            amount: 500000,
-            status: 'completed',
-            method: 'Ví điện tử',
-            description: 'Khám chuyên sâu - Kiểm tra hormone',
-            transactionId: 'TXN2025112001'
-        }
-    ])
+    const { user } = useAuth()
+    const [paymentRecords, setPaymentRecords] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
     const [statusFilter, setStatusFilter] = useState('all')
+
+    useEffect(() => {
+        const loadPayments = async () => {
+            if (!user) return
+            try {
+                const data = await api.get('/payments')
+                const mapped = (data || [])
+                    .filter(p => p.ownerName && p.ownerName === user.name)
+                    .map((p) => ({
+                        id: p.transactionId || `PAY${p.id}`,
+                        date: p.paidAt || p.createdAt,
+                        petName: p.petName || 'N/A',
+                        service: p.description || 'Dịch vụ thú y',
+                        amount: p.amount,
+                        status: p.status || 'completed',
+                        method: p.method || 'Tiền mặt',
+                        description: p.description || '',
+                        transactionId: p.transactionId || ''
+                    }))
+                setPaymentRecords(mapped)
+            } catch (e) {
+                console.error('Failed to load customer payments', e)
+            }
+        }
+
+        loadPayments()
+    }, [user])
 
     const filteredRecords = useMemo(() => {
         return paymentRecords.filter(record => {

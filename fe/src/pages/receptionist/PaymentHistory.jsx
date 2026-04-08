@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Search, Eye } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const ReceptionistPaymentHistory = () => {
     const [payments, setPayments] = useState([])
@@ -9,13 +10,49 @@ const ReceptionistPaymentHistory = () => {
     const [activeTab, setActiveTab] = useState('paid') // 'paid' | 'unpaid'
 
     useEffect(() => {
-        const savedPayments = JSON.parse(localStorage.getItem('payments') || '[]')
-        setPayments(savedPayments.reverse())
-        
-        // Get pending (unpaid) from Reception checkIns with status 'completed'
-        const checkIns = JSON.parse(localStorage.getItem('checkIns') || '[]')
-        const unpaid = checkIns.filter(c => c.status === 'completed')
-        setPendingPayments(unpaid)
+        const loadPayments = async () => {
+            const data = await api.get('/payments')
+            const mapped = (data || []).map((p) => {
+                const when = p.paidAt || p.createdAt
+                const dateObj = when ? new Date(when) : null
+                return {
+                    id: p.id,
+                    pet: p.petName || 'N/A',
+                    owner: p.ownerName || 'N/A',
+                    amount: p.amount,
+                    date: dateObj ? dateObj.toLocaleDateString('vi-VN') : '',
+                    time: dateObj ? dateObj.toLocaleTimeString('vi-VN') : '',
+                    doctor: p.doctor || 'N/A',
+                    reason: p.description || ''
+                }
+            })
+            setPayments(mapped)
+
+            try {
+                const checkIns = await api.get('/check-ins?status=completed')
+                const unpaid = (checkIns || []).map((c) => {
+                    let details = {}
+                    if (c.detailsJson) {
+                        try {
+                            details = JSON.parse(c.detailsJson)
+                        } catch (e) {
+                            console.error('Failed to parse check-in detailsJson in PaymentHistory', e)
+                        }
+                    }
+                    return {
+                        id: c.id,
+                        pet: details.pet || c.petName,
+                        owner: details.owner || c.ownerName,
+                        time: details.time || c.time || '',
+                        status: c.status
+                    }
+                })
+                setPendingPayments(unpaid)
+            } catch (e) {
+                console.error('Failed to load pending check-ins for payments', e)
+            }
+        }
+        loadPayments()
     }, [])
 
     const filteredPayments = payments.filter(p =>

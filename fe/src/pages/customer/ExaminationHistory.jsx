@@ -1,55 +1,41 @@
-import React, { useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo } from 'react'
 import { Search, ChevronDown, Calendar, Stethoscope, FileText } from 'lucide-react'
+import { medicalRecordsService } from '../../utils/medicalRecordsService'
+import { useAuth } from '../../context/AuthContext'
 
 const CustomerExaminationHistory = () => {
-    const [examinationRecords, setExaminationRecords] = useState([
-        {
-            id: 1,
-            petName: 'Mèo Miêu',
-            date: '2026-02-15',
-            time: '14:00',
-            doctor: 'Dr. Nguyễn Văn A',
-            reason: 'Tiêm phòng định kỳ',
-            symptoms: 'Vui vẻ, vận động bình thường',
-            diagnosis: 'Khỏe mạnh',
-            treatmentPlan: 'Tiêm phòng defenderplus, theo dõi sau 1 tuần',
-            prescriptions: [
-                { name: 'Antibiotics', dosage: '250mg', quantity: '10 viên' }
-            ],
-            notes: 'Mèo ăn uống bình thường'
-        },
-        {
-            id: 2,
-            petName: 'Chó Vàng',
-            date: '2026-01-28',
-            time: '10:30',
-            doctor: 'Dr. Trần Thị B',
-            reason: 'Kiểm tra sức khỏe định kỳ',
-            symptoms: 'Hơi uống nước nhiều',
-            diagnosis: 'Tình trạng quá cân, cần kiểm soát chế độ ăn',
-            treatmentPlan: 'Giảm ăn, tăng tập luyện, tái khám sau 1 tháng',
-            prescriptions: [],
-            notes: 'Chó cần bớt ăn để không bị béo phì'
-        },
-        {
-            id: 3,
-            petName: 'Mèo Miêu',
-            date: '2025-12-10',
-            time: '09:00',
-            doctor: 'Dr. Nguyễn Văn A',
-            reason: 'Tình trạng chảy nước mắt',
-            symptoms: 'Chảy nước mắt liên tục, mắt đỏ',
-            diagnosis: 'Viêm kết mạc nhẹ',
-            treatmentPlan: 'Nhỏ thuốc mắt hàng ngày, tái khám sau 3 ngày',
-            prescriptions: [
-                { name: 'Nhỏ mắt', dosage: '2 lần/ngày', quantity: '1 lọ' }
-            ],
-            notes: 'Theo dõi tình trạng chảy nước mắt hàng ngày'
-        }
-    ])
+    const { user } = useAuth()
+    const [examinationRecords, setExaminationRecords] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
     const [expandedId, setExpandedId] = useState(null)
-    const [selectedStatus, setSelectedStatus] = useState('all')
+
+    useEffect(() => {
+        const loadHistory = async () => {
+            if (!user) return
+            try {
+                const all = await medicalRecordsService.getAllRecords()
+                const mine = (all || []).filter(r => r.patient && r.patient.owner === user.name)
+                const mapped = mine.map((r) => ({
+                    id: r.id,
+                    petName: r.patient.petName,
+                    date: r.createdAt,
+                    time: '',
+                    doctor: r.doctorName || '',
+                    reason: r.service?.label || r.service?.rawPurpose || r.symptoms || '',
+                    symptoms: r.symptoms || '',
+                    diagnosis: r.diagnosis || '',
+                    treatmentPlan: r.treatmentPlan || '',
+                    prescriptions: Array.isArray(r.prescriptions) ? r.prescriptions : [],
+                    notes: ''
+                }))
+                setExaminationRecords(mapped)
+            } catch (e) {
+                console.error('Failed to load examination history for customer', e)
+            }
+        }
+
+        loadHistory()
+    }, [user])
 
     const filteredRecords = useMemo(() => {
         return examinationRecords.filter(record => {
@@ -100,7 +86,7 @@ const CustomerExaminationHistory = () => {
                 </div>
                 <div className="panel p-4">
                     <p className="text-sm text-slate-500">Lần khám gần nhất</p>
-                    <p className="text-lg font-bold text-amber-600">{formatDate(examinationRecords[0]?.date)}</p>
+                    <p className="text-lg font-bold text-amber-600">{examinationRecords[0] ? formatDate(examinationRecords[0].date) : '-'}</p>
                 </div>
             </div>
 

@@ -1,30 +1,34 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const AdminOwners = () => {
-    const [owners, setOwners] = useState([
-        {
-            id: 1,
-            name: 'Nguyễn Văn A',
-            email: 'nguyenvana@email.com',
-            phone: '0901234567',
-            address: '123 Đường Lê Lợi, Q1, TP.HCM',
-            petsCount: 2
-        },
-        {
-            id: 2,
-            name: 'Trần Thị B',
-            email: 'tranthib@email.com',
-            phone: '0912345678',
-            address: '456 Đường Nguyễn Huệ, Q3, TP.HCM',
-            petsCount: 1
-        }
-    ])
+    const [owners, setOwners] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
+
+    useEffect(() => {
+        const loadOwners = async () => {
+            const [ownersData, petsData] = await Promise.all([
+                api.get('/owners'),
+                api.get('/pets')
+            ])
+            const counts = (petsData || []).reduce((acc, pet) => {
+                if (!pet.ownerId) return acc
+                acc[pet.ownerId] = (acc[pet.ownerId] || 0) + 1
+                return acc
+            }, {})
+            const mapped = (ownersData || []).map((o) => ({
+                ...o,
+                petsCount: counts[o.id] || 0
+            }))
+            setOwners(mapped)
+        }
+        loadOwners()
+    }, [])
 
     const filteredOwners = owners.filter(owner =>
         owner.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        owner.email.toLowerCase().includes(searchTerm.toLowerCase())
+        (owner.email || '').toLowerCase().includes(searchTerm.toLowerCase())
     )
 
     return (

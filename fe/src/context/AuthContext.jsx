@@ -1,36 +1,39 @@
 import React, { createContext, useContext, useState } from 'react'
-import { accounts } from '../utils/accounts'
+import { api } from '../utils/apiClient'
 
 const AuthContext = createContext()
 
 export const AuthProvider = ({ children }) => {
-  // Tạm thời mock user - sau này sẽ lấy từ BE
-  const [user, setUser] = useState({
-    id: 1,
-    name: 'Admin User',
-    email: 'admin@clinic.com',
-    role: 'admin', // admin, doctor, receptionist, customer
-    avatar: 'https://via.placeholder.com/40'
+  const [user, setUser] = useState(() => {
+    try {
+      const raw = localStorage.getItem('auth_user')
+      return raw ? JSON.parse(raw) : null
+    } catch (err) {
+      return null
+    }
   })
 
-
-  // Login with username/password (demo only)
-  const login = (username, password) => {
-    const found = accounts.find(acc => acc.username === username && acc.password === password)
-    if (found) {
-      setUser({
-        id: Date.now(),
-        name: found.name,
-        email: found.email,
-        role: found.role,
-        avatar: 'https://via.placeholder.com/40'
-      })
-      return { success: true, role: found.role }
+  const login = async (username, password) => {
+    try {
+      const data = await api.post('/auth/login', { username, password })
+      const nextUser = {
+        ...data.user,
+        avatar: data.user?.avatar || 'https://via.placeholder.com/40'
+      }
+      localStorage.setItem('auth_token', data.token)
+      localStorage.setItem('auth_user', JSON.stringify(nextUser))
+      setUser(nextUser)
+      return { success: true, role: nextUser.role }
+    } catch (err) {
+      return { success: false, message: err.message }
     }
-    return { success: false }
   }
 
   const logout = () => {
+    try {
+      localStorage.removeItem('auth_token')
+      localStorage.removeItem('auth_user')
+    } catch (err) {}
     setUser(null)
   }
 

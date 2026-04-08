@@ -1,12 +1,18 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Search, Plus, Edit3, Trash2, Eye } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const ReceptionistOwners = () => {
-    const [owners, setOwners] = useState([
-        { id: 1, name: 'Nguyễn Văn A', phone: '0901234567', email: 'a@example.com', address: 'Hà Nội' },
-        { id: 2, name: 'Trần Thị B', phone: '0912345678', email: 'b@example.com', address: 'Hồ Chí Minh' }
-    ])
+    const [owners, setOwners] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
+    useEffect(() => {
+        const loadOwners = async () => {
+            const data = await api.get('/owners')
+            setOwners(data || [])
+        }
+        loadOwners()
+    }, [])
+
 
     const [showModal, setShowModal] = useState(false)
     const [formId, setFormId] = useState(null)
@@ -38,21 +44,33 @@ const ReceptionistOwners = () => {
 
     const closeModal = () => setShowModal(false)
 
-    const handleSave = (e) => {
+    const handleSave = async (e) => {
         e.preventDefault()
         if (!formName.trim() || !formPhone.trim()) return
 
         if (formId) {
-            setOwners(prev => prev.map(o => o.id === formId ? { ...o, name: formName.trim(), phone: formPhone.trim(), email: formEmail.trim(), address: formAddress.trim() } : o))
+            const updated = await api.put(`/owners/${formId}`, {
+                name: formName.trim(),
+                phone: formPhone.trim(),
+                email: formEmail.trim(),
+                address: formAddress.trim()
+            })
+            setOwners(prev => prev.map(o => o.id === formId ? updated : o))
         } else {
-            const newOwner = { id: Date.now(), name: formName.trim(), phone: formPhone.trim(), email: formEmail.trim(), address: formAddress.trim() }
-            setOwners(prev => [newOwner, ...prev])
+            const created = await api.post('/owners', {
+                name: formName.trim(),
+                phone: formPhone.trim(),
+                email: formEmail.trim(),
+                address: formAddress.trim()
+            })
+            setOwners(prev => [created, ...prev])
         }
         closeModal()
     }
 
-    const handleDelete = (id) => {
+    const handleDelete = async (id) => {
         if (!confirm('Bạn có chắc chắn muốn xóa chủ nuôi này?')) return
+        await api.delete(`/owners/${id}`)
         setOwners(prev => prev.filter(o => o.id !== id))
     }
 

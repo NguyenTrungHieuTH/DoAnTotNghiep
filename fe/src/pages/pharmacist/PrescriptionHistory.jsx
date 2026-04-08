@@ -9,8 +9,9 @@ const PharmacistPrescriptionHistory = () => {
   const [showViewModal, setShowViewModal] = useState(false);
 
   useEffect(() => {
-    const allRecords = medicalRecordsService.getAllRecords();
-    const history = allRecords
+    const loadHistory = async () => {
+      const allRecords = await medicalRecordsService.getAllRecords();
+      const history = allRecords
       .filter(r => Array.isArray(r.prescriptions) && r.prescriptions.length > 0 && r.pharmacistFulfilled)
       .map(r => ({
         id: r.id,
@@ -25,7 +26,9 @@ const PharmacistPrescriptionHistory = () => {
         raw: r
       }))
       .sort((a, b) => (b.fulfilledAt || '').localeCompare(a.fulfilledAt || ''));
-    setPrescriptions(history);
+      setPrescriptions(history);
+    };
+    loadHistory();
   }, []);
 
   const filteredPrescriptions = prescriptions.filter(p => {

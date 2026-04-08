@@ -1,35 +1,38 @@
 import React, { useEffect, useState } from 'react'
 import { Search, X, Clock, MapPin } from 'lucide-react'
+import { api } from '../../utils/apiClient'
+import { useAuth } from '../../context/AuthContext'
 
 const CustomerAppointments = () => {
-    const [appointments, setAppointments] = useState([
-        { id: 1, petName: 'Mèo Miêu', date: '2026-03-12', time: '02:00 PM', reason: 'Tiêm phòng', status: 'scheduled', doctor: 'Dr. Nguyễn Văn A', location: 'Phòng khám 1' },
-        { id: 2, petName: 'Chó Vàng', date: '2026-03-15', time: '10:00 AM', reason: 'Kiểm tra sức khỏe', status: 'scheduled', doctor: 'Dr. Trần Thị B', location: 'Phòng khám 2' }
-    ])
+    const { user } = useAuth()
+    const [appointments, setAppointments] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
     const [selectedAppointment, setSelectedAppointment] = useState(null)
 
     useEffect(() => {
-        try {
-            const stored = JSON.parse(localStorage.getItem('customerAppointments') || '[]')
-            if (Array.isArray(stored) && stored.length > 0) {
-                setAppointments(stored)
-            } else {
-                localStorage.setItem('customerAppointments', JSON.stringify(appointments))
+        const loadAppointments = async () => {
+            if (!user) return
+            try {
+                const data = await api.get('/appointments')
+                const owned = (data || []).filter(a => a.ownerName === user.name)
+                const mapped = owned.map((apt) => ({
+                    id: apt.id,
+                    petName: apt.petName || 'N/A',
+                    date: apt.date,
+                    time: apt.time,
+                    reason: apt.reason || '',
+                    status: apt.status || 'scheduled',
+                    doctor: apt.doctorName || 'Chưa phân công',
+                    location: 'Phòng khám'
+                }))
+                setAppointments(mapped)
+            } catch (e) {
+                console.error('Failed to load customer appointments from API', e)
             }
-        } catch (e) {
-            console.error('Failed to load customer appointments', e)
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
 
-    useEffect(() => {
-        try {
-            localStorage.setItem('customerAppointments', JSON.stringify(appointments))
-        } catch (e) {
-            console.error('Failed to save customer appointments', e)
-        }
-    }, [appointments])
+        loadAppointments()
+    }, [user])
 
     const filtered = appointments.filter(apt =>
         apt.petName.toLowerCase().includes(searchTerm.toLowerCase())

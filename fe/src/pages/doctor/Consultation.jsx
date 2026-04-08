@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useState, useEffect } from 'react'
 import { useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { Save, Plus, Check } from 'lucide-react'
 import { medicalRecordsService } from '../../utils/medicalRecordsService'
+import { api } from '../../utils/apiClient'
+import { useConsultation } from '../../context/ConsultationContext'
 
 const DoctorConsultation = () => {
     const [searchParams] = useSearchParams()
@@ -11,10 +13,31 @@ const DoctorConsultation = () => {
     const [successMessage, setSuccessMessage] = useState('')
 
     const stateAppointment = location.state && location.state.appointment
+    const { consultation, setConsultation, resetConsultation } = useConsultation()
     const appointmentId = (stateAppointment && stateAppointment.id) || searchParams.get('appointmentId')
 
     // Determine service type / purpose selected at reception
-    const rawPurpose = stateAppointment?.purpose || searchParams.get('serviceType') || 'khám-bệnh'
+    // Start with stateAppointment.purpose if available (fresh navigation)
+    // Otherwise fallback to consultation.form.rawPurpose (remount case)
+    const initialRawPurpose = stateAppointment?.purpose || (consultation?.form?.rawPurpose) || searchParams.get('serviceType') || 'khám-bệnh'
+    const [rawPurpose, setRawPurposeState] = useState(initialRawPurpose)
+    
+    // Restore rawPurpose from localStorage if remounting (stateAppointment is null but storageKey exists)
+    const storageKey = appointmentId ? `consultation_${appointmentId}` : null
+    useEffect(() => {
+        if (!storageKey || stateAppointment) return // Only restore if remount (no stateAppointment)
+        try {
+            const saved = localStorage.getItem(storageKey)
+            if (saved) {
+                const parsed = JSON.parse(saved)
+                if (parsed.rawPurpose) {
+                    setRawPurposeState(parsed.rawPurpose)
+                }
+            }
+        } catch (e) {
+            console.error('Failed to restore rawPurpose from localStorage', e)
+        }
+    }, [storageKey, stateAppointment])
 
     const serviceMode = useMemo(() => {
         const p = (rawPurpose || '').toLowerCase()
@@ -29,46 +52,237 @@ const DoctorConsultation = () => {
         return 'Khám bệnh'
     }, [serviceMode])
 
+    // Helper function để lấy dữ liệu từ context
+    const getFormData = () => consultation?.form || {}
+    
     // Prefill patient info if available
-    const [patient, setPatient] = useState(stateAppointment ? {
-        petName: stateAppointment.petName,
-        owner: stateAppointment.owner,
-        number: stateAppointment.number
-    } : { petName: '', owner: '', number: '' })
+    const [patient, setPatient] = useState(() => {
+        if (stateAppointment) return { petName: stateAppointment.petName, owner: stateAppointment.owner, number: stateAppointment.number }
+        const form = getFormData()
+        if (form.patient) return form.patient
+        return { petName: '', owner: '', number: '' }
+    })
 
     // Vitals and clinical fields (trường hợp khám bệnh thông thường)
-    const [vitals, setVitals] = useState({ weight: '', temperature: '', pulse: '', respiration: '' })
-    const [symptoms, setSymptoms] = useState('')
-    const [diagnosis, setDiagnosis] = useState('')
-    const [treatmentPlan, setTreatmentPlan] = useState('')
+    const [vitals, setVitals] = useState(() => {
+        const form = getFormData()
+        return form.vitals || { weight: '', temperature: '', pulse: '', respiration: '' }
+    })
+    const [symptoms, setSymptoms] = useState(() => {
+        const form = getFormData()
+        return form.symptoms || ''
+    })
+    const [diagnosis, setDiagnosis] = useState(() => {
+        const form = getFormData()
+        return form.diagnosis || ''
+    })
+    const [treatmentPlan, setTreatmentPlan] = useState(() => {
+        const form = getFormData()
+        return form.treatmentPlan || ''
+    })
 
     // Prescriptions as objects
-    const [prescriptions, setPrescriptions] = useState([])
-    const [newRx, setNewRx] = useState({ name: '', dosage: '', quantity: '' })
+    const [prescriptions, setPrescriptions] = useState(() => {
+        const form = getFormData()
+        return form.prescriptions || []
+    })
+    const [newRx, setNewRx] = useState(() => {
+        const form = getFormData()
+        return form.newRx || { name: '', dosage: '', quantity: '' }
+    })
 
     // Hẹn tái khám (dùng cho khám bệnh & tiêm)
-    const [hasFollowUp, setHasFollowUp] = useState(false)
-    const [followUpDate, setFollowUpDate] = useState('')
-    const [followUpTime, setFollowUpTime] = useState('')
-    const [followUpNote, setFollowUpNote] = useState('')
+    const [hasFollowUp, setHasFollowUp] = useState(() => {
+        const form = getFormData()
+        return form.hasFollowUp || false
+    })
+    const [followUpDate, setFollowUpDate] = useState(() => {
+        const form = getFormData()
+        return form.followUpDate || ''
+    })
+    const [followUpTime, setFollowUpTime] = useState(() => {
+        const form = getFormData()
+        return form.followUpTime || ''
+    })
+    const [followUpNote, setFollowUpNote] = useState(() => {
+        const form = getFormData()
+        return form.followUpNote || ''
+    })
 
     // Trường hợp tiêm / chích ngừa
-    const [vaccinationWeight, setVaccinationWeight] = useState('')
-    const [injectionInfo, setInjectionInfo] = useState({ type: '', purpose: '', doseNumber: '' })
-    const [preInjectionCheck, setPreInjectionCheck] = useState({ condition: '', temperature: '', note: '', weight: '' })
-    const [injectionPerform, setInjectionPerform] = useState({ dosage: '', route: '', site: '' })
-    const [postInjection, setPostInjection] = useState({ reaction: '', advice: '' })
+    const [vaccinationWeight, setVaccinationWeight] = useState(() => {
+        const form = getFormData()
+        return form.vaccinationWeight || ''
+    })
+    const [injectionInfo, setInjectionInfo] = useState(() => {
+        const form = getFormData()
+        return form.injectionInfo || { type: '', purpose: '', doseNumber: '' }
+    })
+    const [preInjectionCheck, setPreInjectionCheck] = useState(() => {
+        const form = getFormData()
+        return form.preInjectionCheck || { condition: '', temperature: '', note: '', weight: '' }
+    })
+    const [injectionPerform, setInjectionPerform] = useState(() => {
+        const form = getFormData()
+        return form.injectionPerform || { dosage: '', route: '', site: '' }
+    })
+    const [postInjection, setPostInjection] = useState(() => {
+        const form = getFormData()
+        return form.postInjection || { reaction: '', advice: '' }
+    })
 
     // Trường hợp grooming
-    const [groomingRequest, setGroomingRequest] = useState('')
-    const [groomingCondition, setGroomingCondition] = useState('')
-    const [groomingPerformed, setGroomingPerformed] = useState('')
+    const [groomingRequest, setGroomingRequest] = useState(() => {
+        const form = getFormData()
+        return form.groomingRequest || ''
+    })
+    const [groomingCondition, setGroomingCondition] = useState(() => {
+        const form = getFormData()
+        return form.groomingCondition || ''
+    })
+    const [groomingPerformed, setGroomingPerformed] = useState(() => {
+        const form = getFormData()
+        return form.groomingPerformed || ''
+    })
 
     const addPrescription = () => {
         if (!newRx.name) return
         setPrescriptions(prev => [...prev, newRx])
         setNewRx({ name: '', dosage: '', quantity: '' })
     }
+
+    // Effect để restore state từ context nếu component remount
+    useEffect(() => {
+        if (consultation?.form && !stateAppointment) {
+            // Chỉ restore nếu không phải từ appointment mới
+            const form = consultation.form
+            if (form.patient) setPatient(form.patient)
+            if (form.vitals) setVitals(form.vitals)
+            if (form.symptoms) setSymptoms(form.symptoms)
+            if (form.diagnosis) setDiagnosis(form.diagnosis)
+            if (form.treatmentPlan) setTreatmentPlan(form.treatmentPlan)
+            if (form.prescriptions) setPrescriptions(form.prescriptions)
+            if (form.newRx) setNewRx(form.newRx)
+            if (form.hasFollowUp !== undefined) setHasFollowUp(form.hasFollowUp)
+            if (form.followUpDate) setFollowUpDate(form.followUpDate)
+            if (form.followUpTime) setFollowUpTime(form.followUpTime)
+            if (form.followUpNote) setFollowUpNote(form.followUpNote)
+            if (form.vaccinationWeight) setVaccinationWeight(form.vaccinationWeight)
+            if (form.injectionInfo) setInjectionInfo(form.injectionInfo)
+            if (form.preInjectionCheck) setPreInjectionCheck(form.preInjectionCheck)
+            if (form.injectionPerform) setInjectionPerform(form.injectionPerform)
+            if (form.postInjection) setPostInjection(form.postInjection)
+            if (form.groomingRequest) setGroomingRequest(form.groomingRequest)
+            if (form.groomingCondition) setGroomingCondition(form.groomingCondition)
+            if (form.groomingPerformed) setGroomingPerformed(form.groomingPerformed)
+            if (form.rawPurpose) setRawPurposeState(form.rawPurpose)  // ✅ Restore rawPurpose
+        }
+    }, []) // Chỉ chạy một lần khi mount
+
+    // Nếu có appointmentId, cố load state cục bộ dành cho appointment đó (trong trường hợp provider/LS không chứa)
+    useEffect(() => {
+        if (!storageKey) return
+        try {
+            const saved = localStorage.getItem(storageKey)
+            if (saved) {
+                const form = JSON.parse(saved)
+                if (form.patient) setPatient(form.patient)
+                if (form.vitals) setVitals(form.vitals)
+                if (form.symptoms) setSymptoms(form.symptoms)
+                if (form.diagnosis) setDiagnosis(form.diagnosis)
+                if (form.treatmentPlan) setTreatmentPlan(form.treatmentPlan)
+                if (form.prescriptions) setPrescriptions(form.prescriptions)
+                if (form.newRx) setNewRx(form.newRx)
+                if (form.hasFollowUp !== undefined) setHasFollowUp(form.hasFollowUp)
+                if (form.followUpDate) setFollowUpDate(form.followUpDate)
+                if (form.followUpTime) setFollowUpTime(form.followUpTime)
+                if (form.followUpNote) setFollowUpNote(form.followUpNote)
+                if (form.vaccinationWeight) setVaccinationWeight(form.vaccinationWeight)
+                if (form.injectionInfo) setInjectionInfo(form.injectionInfo)
+                if (form.preInjectionCheck) setPreInjectionCheck(form.preInjectionCheck)
+                if (form.injectionPerform) setInjectionPerform(form.injectionPerform)
+                if (form.postInjection) setPostInjection(form.postInjection)
+                if (form.groomingRequest) setGroomingRequest(form.groomingRequest)
+                if (form.groomingCondition) setGroomingCondition(form.groomingCondition)
+                if (form.groomingPerformed) setGroomingPerformed(form.groomingPerformed)
+                if (form.rawPurpose) setRawPurposeState(form.rawPurpose)  // ✅ Restore rawPurpose from localStorage
+            }
+        } catch (e) {
+            console.error('Failed to parse consultation from storageKey', storageKey, e)
+        }
+    }, [storageKey])
+
+    // Persist per-appointment draft in localStorage so different patients don't overwrite each other
+    useEffect(() => {
+        if (!storageKey) return
+        const form = {
+            patient,
+            vitals,
+            symptoms,
+            diagnosis,
+            treatmentPlan,
+            prescriptions,
+            newRx,
+            hasFollowUp,
+            followUpDate,
+            followUpTime,
+            followUpNote,
+            vaccinationWeight,
+            injectionInfo,
+            preInjectionCheck,
+            injectionPerform,
+            postInjection,
+            groomingRequest,
+            groomingCondition,
+            groomingPerformed,
+            rawPurpose  // ✅ Add rawPurpose to localStorage save
+        }
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(form))
+        } catch (e) {
+            console.error('Failed to save per-appointment consultation to localStorage', e)
+        }
+    }, [storageKey, patient, vitals, symptoms, diagnosis, treatmentPlan, prescriptions, newRx, hasFollowUp, followUpDate, followUpTime, followUpNote, vaccinationWeight, injectionInfo, preInjectionCheck, injectionPerform, postInjection, groomingRequest, groomingCondition, groomingPerformed, rawPurpose])
+
+    // Sync local form state into consultation context so it survives unmount/remount
+    useEffect(() => {
+        const form = {
+            patient,
+            vitals,
+            symptoms,
+            diagnosis,
+            treatmentPlan,
+            prescriptions,
+            newRx,
+            hasFollowUp,
+            followUpDate,
+            followUpTime,
+            followUpNote,
+            vaccinationWeight,
+            injectionInfo,
+            preInjectionCheck,
+            injectionPerform,
+            postInjection,
+            groomingRequest,
+            groomingCondition,
+            groomingPerformed,
+            rawPurpose  // ✅ Add rawPurpose to form
+        }
+
+        if (setConsultation) {
+            setConsultation(prev => ({
+                appointment: (stateAppointment && { ...stateAppointment }) || (prev && prev.appointment) || null,
+                form
+            }))
+        }
+    }, [
+        patient, vitals, symptoms, diagnosis, treatmentPlan, prescriptions, newRx, 
+        hasFollowUp, followUpDate, followUpTime, followUpNote, 
+        vaccinationWeight, injectionInfo, preInjectionCheck, injectionPerform, postInjection, 
+        groomingRequest, groomingCondition, groomingPerformed,
+        rawPurpose,  // ✅ Add rawPurpose to dependencies
+        stateAppointment, setConsultation
+    ])
 
     const completeConsultation = async () => {
         // Validate required fields theo từng loại dịch vụ
@@ -80,8 +294,18 @@ const DoctorConsultation = () => {
         try {
             setIsSaving(true)
             
-            // Prepare medical record data
+            // Prepare medical record data with complete information from appointment
             const medicalRecord = {
+                petId: stateAppointment?.petId || null,
+                ownerId: stateAppointment?.ownerId || null,
+                doctorId: stateAppointment?.doctorId || null,
+                symptoms: symptoms,
+                diagnosis: diagnosis,
+                treatmentPlan: treatmentPlan,
+                vitals: vitals,
+                prescriptions: prescriptions,
+                pharmacistFulfilled: false,
+                pharmacistFulfilledAt: null,
                 appointmentId: appointmentId,
                 patient: patient,
                 service: {
@@ -89,11 +313,6 @@ const DoctorConsultation = () => {
                     mode: serviceMode,
                     label: serviceLabel
                 },
-                vitals: vitals,
-                symptoms: symptoms,
-                diagnosis: diagnosis,
-                treatmentPlan: treatmentPlan,
-                prescriptions: prescriptions,
                 followUp: hasFollowUp ? {
                     date: followUpDate,
                     time: followUpTime,
@@ -110,22 +329,26 @@ const DoctorConsultation = () => {
                     request: groomingRequest,
                     condition: groomingCondition,
                     performed: groomingPerformed
-                } : null,
-                petId: stateAppointment?.id || 'unknown',
-                status: 'completed',
-                // Pharmacy workflow fields
-                pharmacistFulfilled: false,
-                pharmacistFulfilledAt: null
+                } : null
             }
 
-            // Save to medical records
-            const savedRecord = medicalRecordsService.saveMedicalRecord(medicalRecord)
-            
+            await medicalRecordsService.saveMedicalRecord(medicalRecord)
+
+            // Đánh dấu lượt check-in (nếu có) đã khám xong để chuyển sang bước thanh toán
+            if (appointmentId) {
+                try {
+                    await api.put(`/check-ins/${appointmentId}`, { status: 'completed' })
+                } catch (e) {
+                    console.error('Failed to mark check-in as completed', e)
+                }
+            }
+
             // Show success message
             setSuccessMessage('✓ Hồ sơ bệnh án đã được lưu thành công')
             
-            // Navigate back after a short delay
+            // clear persisted consultation state and navigate back after a short delay
             setTimeout(() => {
+                resetConsultation && resetConsultation()
                 navigate('/doctor/waiting-room')
             }, 1500)
         } catch (error) {

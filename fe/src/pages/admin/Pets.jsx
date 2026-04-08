@@ -1,17 +1,22 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Search, Eye } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const AdminPets = () => {
-    const [pets, setPets] = useState([
-        { id: 1, name: 'Mèo Miêu', species: 'Mèo', breed: 'Anh lông dài', owner: 'Nguyễn Văn A', age: 2, weight: 3.5 },
-        { id: 2, name: 'Chó Vàng', species: 'Chó', breed: 'Golden Retriever', owner: 'Trần Thị B', age: 3, weight: 25 },
-        { id: 3, name: 'Chó Đen', species: 'Chó', breed: 'Việt Đông', owner: 'Lê Văn C', age: 1, weight: 18 }
-    ])
+    const [pets, setPets] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
+
+    useEffect(() => {
+        const loadPets = async () => {
+            const data = await api.get('/pets')
+            setPets(data || [])
+        }
+        loadPets()
+    }, [])
 
     const filteredPets = pets.filter(pet =>
         pet.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        pet.owner.toLowerCase().includes(searchTerm.toLowerCase())
+        (pet.ownerName || '').toLowerCase().includes(searchTerm.toLowerCase())
     )
 
     return (
@@ -52,7 +57,7 @@ const AdminPets = () => {
                                 <td className="px-6 py-4 text-sm text-gray-900 font-medium">{pet.name}</td>
                                 <td className="px-6 py-4 text-sm text-gray-600">{pet.species}</td>
                                 <td className="px-6 py-4 text-sm text-gray-600">{pet.breed}</td>
-                                <td className="px-6 py-4 text-sm text-gray-600">{pet.owner}</td>
+                                <td className="px-6 py-4 text-sm text-gray-600">{pet.ownerName || '-'}</td>
                                 <td className="px-6 py-4 text-sm text-gray-600">{pet.age} tuổi</td>
                                 <td className="px-6 py-4 text-sm text-gray-600">{pet.weight} kg</td>
                             </tr>

@@ -1,46 +1,9 @@
-import React, { useState, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Search, Plus, Eye, Edit3, Trash2 } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const AdminStaff = () => {
-    const [staff, setStaff] = useState([
-        {
-            id: 1,
-            name: 'Dr. Nguyễn Văn A',
-            role: 'Bác sĩ',
-            email: 'nguyenvana@clinic.com',
-            phone: '0901234567',
-            specialization: 'Phẫu thuật thú cưng',
-            joinDate: '2024-01-15'
-        },
-        {
-            id: 2,
-            name: 'Dr. Trần Thị B',
-            role: 'Bác sĩ',
-            email: 'tranthib@clinic.com',
-            phone: '0912345678',
-            specialization: 'Nha khoa thú y',
-            joinDate: '2024-03-20'
-        },
-        {
-            id: 3,
-            name: 'Lê Thị C',
-            role: 'Lễ tân',
-            email: 'lethic@clinic.com',
-            phone: '0923456789',
-            specialization: 'Quản lý lịch hẹn',
-            joinDate: '2024-02-10'
-        },
-        {
-            id: 4,
-            name: 'Phạm Văn D',
-            role: 'Nhân viên hỗ trợ',
-            email: 'phamvand@clinic.com',
-            phone: '0934567890',
-            specialization: 'Chăm sóc bệnh nhân',
-            joinDate: '2024-04-01'
-        }
-    ])
-    
+    const [staff, setStaff] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
     const [selectedStaff, setSelectedStaff] = useState(null)
     const [showModal, setShowModal] = useState(false)
@@ -54,10 +17,27 @@ const AdminStaff = () => {
     })
     const [editingId, setEditingId] = useState(null)
 
+    useEffect(() => {
+        const loadStaff = async () => {
+            const data = await api.get('/users')
+            const mapped = (data || []).map((u) => ({
+                id: u.id,
+                name: u.name,
+                role: u.role,
+                email: u.email,
+                phone: u.phone,
+                specialization: u.specialization || '',
+                joinDate: u.joinDate || ''
+            }))
+            setStaff(mapped)
+        }
+        loadStaff()
+    }, [])
+
     const filteredStaff = useMemo(() => {
         return staff.filter(s =>
             s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            s.email.toLowerCase().includes(searchTerm.toLowerCase())
+            (s.email || '').toLowerCase().includes(searchTerm.toLowerCase())
         )
     }, [staff, searchTerm])
 
@@ -84,7 +64,7 @@ const AdminStaff = () => {
         } else {
             setStaff(prev => [{ ...formData, id: Date.now() }, ...prev])
         }
-        
+
         setShowModal(false)
     }
 
@@ -113,7 +93,6 @@ const AdminStaff = () => {
                 </button>
             </div>
 
-            {/* Search */}
             <div className="relative">
                 <Search size={20} className="absolute left-3 top-3 text-gray-400" />
                 <input
@@ -125,7 +104,6 @@ const AdminStaff = () => {
                 />
             </div>
 
-            {/* Table */}
             <div className="table-shell">
                 <table className="w-full">
                     <thead className="table-head">
@@ -174,7 +152,6 @@ const AdminStaff = () => {
                 )}
             </div>
 
-            {/* View Modal */}
             {selectedStaff && (
                 <div className="modal-backdrop flex items-center justify-center z-50">
                     <div className="bg-white rounded-2xl p-6 max-w-md w-full mx-4 shadow-xl">
@@ -192,22 +169,21 @@ const AdminStaff = () => {
                 </div>
             )}
 
-            {/* Add/Edit Modal */}
             {showModal && (
                 <div className="modal-backdrop flex items-center justify-center z-50">
                     <div className="bg-white rounded-2xl p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto shadow-xl">
                         <h2 className="text-xl font-semibold mb-4">{editingId ? 'Sửa nhân viên' : 'Thêm nhân viên'}</h2>
                         <div className="space-y-3">
-                            <input placeholder="Tên *" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
-                            <select value={formData.role} onChange={(e) => setFormData({...formData, role: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2">
+                            <input placeholder="Tên *" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+                            <select value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2">
                                 <option>Bác sĩ</option>
                                 <option>Lễ tân</option>
                                 <option>Nhân viên hỗ trợ</option>
                             </select>
-                            <input placeholder="Email *" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
-                            <input placeholder="Điện thoại *" value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
-                            <input placeholder="Chuyên môn" value={formData.specialization} onChange={(e) => setFormData({...formData, specialization: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
-                            <input type="date" value={formData.joinDate} onChange={(e) => setFormData({...formData, joinDate: e.target.value})} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+                            <input placeholder="Email *" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+                            <input placeholder="Điện thoại *" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+                            <input placeholder="Chuyên môn" value={formData.specialization} onChange={(e) => setFormData({ ...formData, specialization: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
+                            <input type="date" value={formData.joinDate} onChange={(e) => setFormData({ ...formData, joinDate: e.target.value })} className="w-full border border-slate-300 rounded-xl px-3 py-2" />
                         </div>
                         <div className="mt-4 flex gap-2">
                             <button onClick={handleSave} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl">Lưu</button>

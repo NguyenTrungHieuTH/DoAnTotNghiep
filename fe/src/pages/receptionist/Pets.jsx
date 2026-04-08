@@ -1,12 +1,22 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const ReceptionistPets = () => {
-    const [pets, setPets] = useState([
-        { id: 1, name: 'Mèo Miêu', species: 'Mèo', owner: 'Nguyễn Văn A', status: 'active' },
-        { id: 2, name: 'Chó Vàng', species: 'Chó', owner: 'Trần Thị B', status: 'active' }
-    ])
+    const [pets, setPets] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
+    useEffect(() => {
+        const loadPets = async () => {
+            const data = await api.get('/pets')
+            const mapped = (data || []).map((pet) => ({
+                ...pet,
+                owner: pet.ownerName || ''
+            }))
+            setPets(mapped)
+        }
+        loadPets()
+    }, [])
+
 
     // Pets CRUD state
     const [showPetModal, setShowPetModal] = useState(false)
@@ -65,20 +75,36 @@ const ReceptionistPets = () => {
         setIsViewing(false)
     }
 
-    const handleSavePet = (e) => {
+    const handleSavePet = async (e) => {
         e.preventDefault()
         if (!formName.trim() || !formSpecies.trim()) return
         if (editingPet) {
-            setPets(prev => prev.map(p => p.id === editingPet.id ? { ...p, name: formName.trim(), species: formSpecies.trim(), owner: formOwner.trim(), breed: formBreed.trim(), age: formAge.trim(), gender: formGender } : p))
+            const updated = await api.put(`/pets/${editingPet.id}`, {
+                name: formName.trim(),
+                species: formSpecies.trim(),
+                ownerName: formOwner.trim(),
+                breed: formBreed.trim(),
+                age: formAge.trim(),
+                gender: formGender
+            })
+            setPets(prev => prev.map(p => p.id === editingPet.id ? { ...updated, owner: updated.ownerName || formOwner.trim() } : p))
         } else {
-            const newPet = { id: Date.now(), name: formName.trim(), species: formSpecies.trim(), owner: formOwner.trim(), breed: formBreed.trim(), age: formAge.trim(), gender: formGender }
-            setPets(prev => [newPet, ...prev])
+            const created = await api.post('/pets', {
+                name: formName.trim(),
+                species: formSpecies.trim(),
+                ownerName: formOwner.trim(),
+                breed: formBreed.trim(),
+                age: formAge.trim(),
+                gender: formGender
+            })
+            setPets(prev => [{ ...created, owner: created.ownerName || formOwner.trim() }, ...prev])
         }
         closePetModal()
     }
 
-    const handleDeletePet = (petId) => {
+    const handleDeletePet = async (petId) => {
         if (!confirm('Bạn có chắc chắn muốn xóa thú nuôi này?')) return
+        await api.delete(`/pets/${petId}`)
         setPets(prev => prev.filter(p => p.id !== petId))
     }
 

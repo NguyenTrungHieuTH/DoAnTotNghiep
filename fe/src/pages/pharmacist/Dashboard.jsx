@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { medicalRecordsService } from '../../utils/medicalRecordsService';
+import { api } from '../../utils/apiClient';
+import { Eye, RotateCcw } from 'lucide-react';
 
 const PharmacistDashboard = () => {
   const [prescriptions, setPrescriptions] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [viewingPrescription, setViewingPrescription] = useState(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
 
   useEffect(() => {
     loadPendingPrescriptions();
   }, []);
 
-  const loadPendingPrescriptions = () => {
-    const allRecords = medicalRecordsService.getAllRecords();
+  const loadPendingPrescriptions = async () => {
+    const allRecords = await medicalRecordsService.getAllRecords();
     const pending = allRecords
       .filter(r => Array.isArray(r.prescriptions) && r.prescriptions.length > 0 && !r.pharmacistFulfilled)
       .map(r => ({
@@ -20,28 +24,32 @@ const PharmacistDashboard = () => {
         serviceLabel: r.service?.label || 'Khám bệnh',
         doctor: r.doctor || '',
         prescriptions: r.prescriptions,
+        diagnosis: r.diagnosis || '',
         createdAt: r.createdAt,
         raw: r
       }));
     setPrescriptions(pending);
   };
 
-  const handleFulfill = async (id) => {
+  const openDetailModal = (prescription) => {
+    setViewingPrescription(prescription);
+    setShowDetailModal(true);
+  };
+
+  const closeDetailModal = () => {
+    setShowDetailModal(false);
+    setViewingPrescription(null);
+  };
+
+  const handleFulfill = async (prescription) => {
     if (isProcessing) return;
-
-    const item = prescriptions.find(p => p.id === id);
-    if (!item) return;
-
-    const confirm = window.confirm(`Xác nhận cấp phát thuốc cho khách hàng ${item.owner}${item.petName ? ` - thú nuôi ${item.petName}` : ''}?`);
-    if (!confirm) return;
 
     try {
       setIsProcessing(true);
 
-      // Kiểm tra tồn kho
-      const medicines = JSON.parse(localStorage.getItem('medicines') || '[]');
+      const medicines = await api.get('/medicines');
 
-      for (const rx of item.prescriptions) {
+      for (const rx of prescription.prescriptions) {
         const stockMed = medicines.find(m => m.name === rx.name);
         const quantityNeeded = parseInt(rx.quantity || 0, 10) || 0;
         if (!stockMed) {
@@ -56,62 +64,47 @@ const PharmacistDashboard = () => {
         }
       }
 
-      // Trừ tồn kho và ghi giao dịch xuất, đồng thời gom tổng tiền thuốc cho ca này
-      const nowDate = new Date().toLocaleDateString('vi-VN');
-      const nowTime = new Date().toLocaleTimeString('vi-VN');
-      const transactions = JSON.parse(localStorage.getItem('stock_transactions') || '[]');
+      // Trừ tồn kho và ghi giao dịch xuất
       const dispensedMedicines = [];
       let totalMedicinesCost = 0;
-
-      const updatedMedicines = medicines.map(m => {
-        const rx = item.prescriptions.find(pm => pm.name === m.name);
-        if (!rx) return m;
+      for (const rx of prescription.prescriptions) {
+        const stockMed = medicines.find(m => m.name === rx.name);
+        if (!stockMed) {
+          continue;
+        }
 
         const quantityNeeded = parseInt(rx.quantity || 0, 10) || 0;
-        const costPerUnit = m.costPerUnit || 0;
+        const costPerUnit = stockMed.costPerUnit || 0;
         const totalCost = quantityNeeded * costPerUnit;
 
-        // Ghi nhận chi tiết thuốc đã cấp phát cho ca này
         dispensedMedicines.push({
-          name: m.name,
+          name: stockMed.name,
           quantity: quantityNeeded,
-          unit: m.unit,
+          unit: stockMed.unit,
           costPerUnit,
           cost: totalCost
         });
         totalMedicinesCost += totalCost;
 
-        transactions.push({
-          id: Date.now() + Math.random(),
+        await api.post('/stock-transactions', {
           type: 'export',
-          medicineName: m.name,
+          medicineId: stockMed.id,
           quantity: quantityNeeded,
           costPerUnit: costPerUnit,
-          totalCost: totalCost,
-          reason: `Cấp phát đơn thuốc cho ${item.owner}${item.petName ? ` - thú nuôi ${item.petName}` : ''}`,
-          date: nowDate,
-          time: nowTime
+          reason: `Cap phat don thuoc cho ${prescription.owner}${prescription.petName ? ` - thu nuoi ${prescription.petName}` : ''}`
         });
-
-        return {
-          ...m,
-          quantity: Math.max(0, m.quantity - quantityNeeded)
-        };
-      });
-
-      localStorage.setItem('medicines', JSON.stringify(updatedMedicines));
-      localStorage.setItem('stock_transactions', JSON.stringify(transactions));
+      }
 
       // Cập nhật hồ sơ bệnh án là đã được dược sĩ cấp phát
-      medicalRecordsService.updateRecord(item.id, {
+      await medicalRecordsService.updateRecord(prescription.id, {
         pharmacistFulfilled: true,
         pharmacistFulfilledAt: new Date().toISOString(),
         dispensedMedicines,
         totalMedicinesCost
       });
 
-      // Xóa khỏi danh sách chờ
-      setPrescriptions(prev => prev.filter(p => p.id !== id));
+      setPrescriptions(prev => prev.filter(p => p.id !== prescription.id));
+      closeDetailModal();
     } finally {
       setIsProcessing(false);
     }
@@ -119,11 +112,17 @@ const PharmacistDashboard = () => {
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
-      <div className="panel p-6 mt-6">
+      <div className="panel p-6 mt-6 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Đơn thuốc chờ cấp phát</h1>
           <p className="text-slate-500 text-sm mt-1">Quản lý và cấp phát thuốc cho bệnh nhân</p>
         </div>
+        <button
+          onClick={loadPendingPrescriptions}
+          className="inline-flex items-center gap-2 px-3 py-2 text-sm rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 transition-all"
+        >
+          <RotateCcw size={16} /> Làm mới hàng chờ
+        </button>
       </div>
 
       <div className="table-shell">
@@ -167,11 +166,10 @@ const PharmacistDashboard = () => {
                     <td className="px-6 py-4 text-right">
                       <button
                         className="inline-flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-semibold hover:bg-blue-700 hover:shadow-md hover:-translate-y-0.5 transition-all focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                        onClick={() => handleFulfill(p.id)}
+                        onClick={() => openDetailModal(p)}
                         disabled={isProcessing}
                       >
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                        Cấp phát ngay
+                        <Eye size={16} /> Xem & Cấp phát
                       </button>
                     </td>
                   </tr>
@@ -181,6 +179,95 @@ const PharmacistDashboard = () => {
           </div>
         )}
       </div>
+
+      {/* Detail Modal */}
+      {showDetailModal && viewingPrescription && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/40" onClick={closeDetailModal}></div>
+          <div className="relative bg-white rounded-lg shadow-xl p-6 w-full max-w-2xl z-10 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-semibold text-slate-900">Chi tiết đơn thuốc</h2>
+              <button onClick={closeDetailModal} className="p-1 hover:bg-slate-100 rounded">✕</button>
+            </div>
+
+            <div className="space-y-4 text-sm">
+              {/* Thông tin bệnh nhân */}
+              <div className="border-b pb-4">
+                <p className="text-slate-600 font-medium mb-2">Thông tin bệnh nhân</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <span className="text-slate-500 text-xs">Khách hàng:</span>
+                    <div className="font-semibold text-slate-900">{viewingPrescription.owner}</div>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 text-xs">Thú nuôi:</span>
+                    <div className="font-semibold text-slate-900">{viewingPrescription.petName || '-'}</div>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 text-xs">Bác sĩ:</span>
+                    <div className="font-semibold text-slate-900">{viewingPrescription.doctor || '-'}</div>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 text-xs">Dịch vụ:</span>
+                    <div className="font-semibold text-slate-900">{viewingPrescription.serviceLabel}</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Chẩn đoán */}
+              {viewingPrescription.diagnosis && (
+                <div className="border-b pb-4">
+                  <p className="text-slate-600 font-medium mb-2">Chẩn đoán</p>
+                  <p className="text-slate-700 bg-slate-50 p-3 rounded">{viewingPrescription.diagnosis}</p>
+                </div>
+              )}
+
+              {/* Danh sách thuốc */}
+              <div className="border-b pb-4">
+                <p className="text-slate-600 font-medium mb-3">Danh sách thuốc cấp phát</p>
+                <div className="space-y-2">
+                  {viewingPrescription.prescriptions.map((m, idx) => (
+                    <div key={idx} className="bg-blue-50 border border-blue-200 p-3 rounded">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-semibold text-blue-900">{m.name}</p>
+                          <p className="text-xs text-slate-600 mt-1">Liều lượng: {m.dosage || 'Chưa xác định'}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-blue-700">Số lượng: {m.quantity}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Thời gian */}
+              <div className="text-xs text-slate-500">
+                <p>Thời gian lập đơn: {new Date(viewingPrescription.createdAt).toLocaleString('vi-VN')}</p>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={closeDetailModal}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition-all"
+              >
+                Huỷ bỏ
+              </button>
+              <button
+                onClick={() => handleFulfill(viewingPrescription)}
+                disabled={isProcessing}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                {isProcessing ? 'Đang cấp phát...' : 'Xác nhận cấp phát'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

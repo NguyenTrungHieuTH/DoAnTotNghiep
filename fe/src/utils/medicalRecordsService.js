@@ -1,77 +1,24 @@
-// Service for managing medical records using localStorage
-const STORAGE_KEY = 'medicalRecords'
+import { api } from './apiClient'
 
 export const medicalRecordsService = {
-  // Get all medical records
-  getAllRecords: () => {
-    try {
-      const records = localStorage.getItem(STORAGE_KEY)
-      return records ? JSON.parse(records) : []
-    } catch (error) {
-      console.error('Error retrieving medical records:', error)
-      return []
-    }
+  getAllRecords: async () => {
+    return api.get('/medical-records')
   },
 
-  // Get records by pet ID
-  getRecordsByPetId: (petId) => {
-    const allRecords = medicalRecordsService.getAllRecords()
-    return allRecords.filter(record => record.petId === petId)
+  getRecordsByPetId: async (petId) => {
+    return api.get(`/medical-records?petId=${petId}`)
   },
 
-  // Save a new medical record
-  saveMedicalRecord: (recordData) => {
-    try {
-      const allRecords = medicalRecordsService.getAllRecords()
-      
-      // Create new record with unique ID and timestamp
-      const newRecord = {
-        id: Date.now(), // Simple unique ID using timestamp
-        createdAt: new Date().toISOString(),
-        ...recordData
-      }
-      
-      allRecords.push(newRecord)
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(allRecords))
-      
-      return newRecord
-    } catch (error) {
-      console.error('Error saving medical record:', error)
-      throw error
-    }
+  saveMedicalRecord: async (recordData) => {
+    return api.post('/medical-records', recordData)
   },
 
-  // Update an existing medical record by ID
-  updateRecord: (recordId, updates) => {
-    try {
-      const allRecords = medicalRecordsService.getAllRecords()
-      const index = allRecords.findIndex(record => record.id === recordId)
-      if (index === -1) {
-        return null
-      }
-
-      const updatedRecord = { ...allRecords[index], ...updates }
-      allRecords[index] = updatedRecord
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(allRecords))
-
-      return updatedRecord
-    } catch (error) {
-      console.error('Error updating medical record:', error)
-      throw error
-    }
+  updateRecord: async (recordId, updates) => {
+    return api.put(`/medical-records/${recordId}`, updates)
   },
 
-  // Delete a medical record
-  deleteRecord: (recordId) => {
-    try {
-      const allRecords = medicalRecordsService.getAllRecords()
-      const filtered = allRecords.filter(record => record.id !== recordId)
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered))
-      return true
-    } catch (error) {
-      console.error('Error deleting medical record:', error)
-      throw error
-    }
+  deleteRecord: async (recordId) => {
+    return api.delete(`/medical-records/${recordId}`)
   },
 
   // Format date for display

@@ -1,17 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { Search, Calendar, X } from 'lucide-react'
+import { api } from '../../utils/apiClient'
+import { useAuth } from '../../context/AuthContext'
 
 const CustomerServices = () => {
-    const [services, setServices] = useState([
-        { id: 1, name: 'Kiểm tra sức khỏe', price: '200.000 VND', duration: '30 phút' },
-        { id: 2, name: 'Tiêm phòng', price: '150.000 VND', duration: '15 phút' },
-        { id: 3, name: 'Tắm groom', price: '300.000 VND', duration: '60 phút' },
-        { id: 4, name: 'Cắt móng', price: '100.000 VND', duration: '20 phút' }
-    ])
-    const [pets, setPets] = useState([
-        { id: 1, name: 'Mèo Miêu' },
-        { id: 2, name: 'Chó Vàng' }
-    ])
+    const { user } = useAuth()
+    const [services, setServices] = useState([])
+    const [pets, setPets] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
     const [selectedService, setSelectedService] = useState(null)
     const [bookingData, setBookingData] = useState({
@@ -23,15 +18,32 @@ const CustomerServices = () => {
     const [bookingSuccess, setBookingSuccess] = useState(false)
 
     useEffect(() => {
-        try {
-            const storedPets = JSON.parse(localStorage.getItem('customerPets') || '[]')
-            if (Array.isArray(storedPets) && storedPets.length > 0) {
-                setPets(storedPets.map(p => ({ id: p.id, name: p.name })))
+        const loadData = async () => {
+            try {
+                const svc = await api.get('/services')
+                const mappedServices = (svc || []).map(s => ({
+                    id: s.id,
+                    name: s.name,
+                    price: s.price != null ? s.price.toLocaleString('vi-VN', { style: 'currency', currency: 'VND' }) : '—',
+                    duration: s.duration ? `${s.duration} phút` : '—'
+                }))
+                setServices(mappedServices)
+            } catch (e) {
+                console.error('Failed to load services for customer', e)
             }
-        } catch (e) {
-            console.error('Failed to load customer pets for booking', e)
+
+            if (!user) return
+            try {
+                const petsData = await api.get('/pets')
+                const owned = (petsData || []).filter(p => p.ownerName === user.name)
+                setPets(owned.map(p => ({ id: p.id, name: p.name })))
+            } catch (e) {
+                console.error('Failed to load customer pets for booking', e)
+            }
         }
-    }, [])
+
+        loadData()
+    }, [user])
 
     const filtered = services.filter(svc =>
         svc.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -43,7 +55,7 @@ const CustomerServices = () => {
         setBookingSuccess(false)
     }
 
-    const handleSubmitBooking = () => {
+    const handleSubmitBooking = async () => {
         if (!bookingData.petId || !bookingData.date || !bookingData.time) {
             alert('Vui lòng điền đầy đủ thông tin')
             return
@@ -51,32 +63,27 @@ const CustomerServices = () => {
 
         // Get selected pet name
         const selectedPet = pets.find(p => p.id === parseInt(bookingData.petId))
-        
-        const newAppointment = {
-            id: Date.now(),
+        const payload = {
+            petId: selectedPet ? selectedPet.id : null,
             petName: selectedPet?.name || 'Không rõ',
-            owner: 'Khách hàng',
+            ownerName: user?.name || 'Khách hàng',
             date: bookingData.date,
             time: bookingData.time,
             reason: selectedService.name,
-            status: 'scheduled',
-            doctor: 'Chưa phân công',
-            location: 'Phòng khám'
+            status: 'scheduled'
         }
 
         try {
-            const stored = JSON.parse(localStorage.getItem('customerAppointments') || '[]')
-            const updated = Array.isArray(stored) ? [newAppointment, ...stored] : [newAppointment]
-            localStorage.setItem('customerAppointments', JSON.stringify(updated))
+            await api.post('/appointments', payload)
+            setBookingSuccess(true)
+            setTimeout(() => {
+                setSelectedService(null)
+                setBookingSuccess(false)
+            }, 2000)
         } catch (e) {
-            console.error('Failed to save appointment', e)
+            console.error('Failed to create appointment', e)
+            alert('Không thể đặt lịch, vui lòng thử lại.')
         }
-
-        setBookingSuccess(true)
-        setTimeout(() => {
-            setSelectedService(null)
-            setBookingSuccess(false)
-        }, 2000)
     }
 
     return (

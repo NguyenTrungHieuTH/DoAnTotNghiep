@@ -1,49 +1,9 @@
-import React, { useState, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Search, Plus, Eye, Edit3, Trash2 } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const AdminServices = () => {
-    const [services, setServices] = useState([
-        {
-            id: 1,
-            name: 'Khám tổng quát',
-            category: 'Khám',
-            price: 300000,
-            duration: 30,
-            description: 'Khám sức khỏe tổng quát cho thú cưng'
-        },
-        {
-            id: 2,
-            name: 'Tiêm phòng ngừa',
-            category: 'Tiêm chủng',
-            price: 250000,
-            duration: 20,
-            description: 'Tiêm phòng bệnh cho thú cưng'
-        },
-        {
-            id: 3,
-            name: 'Điều trị nha khoa',
-            category: 'Nha khoa',
-            price: 500000,
-            duration: 60,
-            description: 'Điều trị và vệ sinh bệnh lý nha khoa'
-        },
-        {
-            id: 4,
-            name: 'Cắt móng và tắm rửa',
-            category: 'Chăm sóc',
-            price: 150000,
-            duration: 45,
-            description: 'Dịch vụ cắt móng, tắm rửa và chăm sóc lông'
-        },
-        {
-            id: 5,
-            name: 'Phẫu thuật triệt sản',
-            category: 'Phẫu thuật',
-            price: 1000000,
-            duration: 120,
-            description: 'Phẫu thuật triệt sản để kiểm soát quần thể'
-        }
-    ])
+    const [services, setServices] = useState([])
     
     const [searchTerm, setSearchTerm] = useState('')
     const [selectedService, setSelectedService] = useState(null)
@@ -57,10 +17,18 @@ const AdminServices = () => {
     })
     const [editingId, setEditingId] = useState(null)
 
+    useEffect(() => {
+        const loadServices = async () => {
+            const data = await api.get('/services')
+            setServices(data || [])
+        }
+        loadServices()
+    }, [])
+
     const filteredServices = useMemo(() => {
         return services.filter(s =>
             s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            s.category.toLowerCase().includes(searchTerm.toLowerCase())
+            (s.category || '').toLowerCase().includes(searchTerm.toLowerCase())
         )
     }, [services, searchTerm])
 
@@ -76,7 +44,7 @@ const AdminServices = () => {
         setShowModal(true)
     }
 
-    const handleSave = () => {
+    const handleSave = async () => {
         if (!formData.name || !formData.price || !formData.duration) {
             alert('Vui lòng điền đầy đủ thông tin bắt buộc')
             return
@@ -89,16 +57,19 @@ const AdminServices = () => {
         }
 
         if (editingId) {
-            setServices(prev => prev.map(s => s.id === editingId ? { ...s, ...dataToSave } : s))
+            const updated = await api.put(`/services/${editingId}`, dataToSave)
+            setServices(prev => prev.map(s => s.id === editingId ? updated : s))
         } else {
-            setServices(prev => [{ ...dataToSave, id: Date.now() }, ...prev])
+            const created = await api.post('/services', dataToSave)
+            setServices(prev => [created, ...prev])
         }
         
         setShowModal(false)
     }
 
-    const handleDelete = (id) => {
+    const handleDelete = async (id) => {
         if (confirm('Bạn có chắc muốn xóa?')) {
+            await api.delete(`/services/${id}`)
             setServices(prev => prev.filter(s => s.id !== id))
         }
     }

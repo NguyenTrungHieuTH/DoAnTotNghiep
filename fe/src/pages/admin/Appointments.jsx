@@ -1,40 +1,28 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Search, CheckCircle, Clock } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const AdminAppointments = () => {
-    const [appointments, setAppointments] = useState([
-        {
-            id: 1,
-            petName: 'Mèo Miêu',
-            owner: 'Nguyễn Văn A',
-            date: '2026-03-10',
-            time: '09:00 AM',
-            doctor: 'Dr. Nguyễn Văn A',
-            reason: 'Kiểm tra sức khỏe định kỳ',
-            status: 'scheduled'
-        },
-        {
-            id: 2,
-            petName: 'Chó Vàng',
-            owner: 'Trần Thị B',
-            date: '2026-03-10',
-            time: '10:30 AM',
-            doctor: 'Dr. Nguyễn Văn A',
-            reason: 'Chữa bệnh nha',
-            status: 'completed'
-        },
-        {
-            id: 3,
-            petName: 'Chó Đen',
-            owner: 'Lê Văn C',
-            date: '2026-03-11',
-            time: '02:00 PM',
-            doctor: 'Dr. Trần Thị B',
-            reason: 'Tiêm phòng',
-            status: 'scheduled'
-        }
-    ])
+    const [appointments, setAppointments] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
+
+    useEffect(() => {
+        const loadAppointments = async () => {
+            const data = await api.get('/appointments')
+            const mapped = (data || []).map((apt) => ({
+                id: apt.id,
+                petName: apt.petName || 'N/A',
+                owner: apt.ownerName || 'N/A',
+                date: apt.date,
+                time: apt.time,
+                doctor: apt.doctorName || 'N/A',
+                reason: apt.reason || '',
+                status: apt.status || 'scheduled'
+            }))
+            setAppointments(mapped)
+        }
+        loadAppointments()
+    }, [])
 
     const filteredAppointments = appointments.filter(apt =>
         apt.petName.toLowerCase().includes(searchTerm.toLowerCase()) ||

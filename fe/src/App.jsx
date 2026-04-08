@@ -2,6 +2,7 @@ import React from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { SidebarProvider } from './context/SidebarContext'
+import { ConsultationProvider } from './context/ConsultationContext'
 
 // Layouts
 import AdminLayout from './layouts/AdminLayout'
@@ -50,7 +51,6 @@ import CustomerPaymentHistory from './pages/customer/PaymentHistory'
 
 // Login Page
 import { useState } from 'react'
-import { accounts } from './utils/accounts'
 const LoginPage = () => {
   const { login } = useAuth()
   const navigate = useNavigate()
@@ -58,10 +58,10 @@ const LoginPage = () => {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    const result = login(username, password)
+    const result = await login(username, password)
     if (result.success) {
       if (result.role === 'admin') navigate('/admin')
       else if (result.role === 'doctor') navigate('/doctor/appointments')
@@ -69,7 +69,7 @@ const LoginPage = () => {
       else if (result.role === 'pharmacist') navigate('/pharmacist')
       else if (result.role === 'customer') navigate('/customer/pets')
     } else {
-      setError('Sai tài khoản hoặc mật khẩu!')
+      setError(result.message || 'Sai tai khoan hoac mat khau!')
     }
   }
 
@@ -292,9 +292,11 @@ const App = () => {
   return (
     <AuthProvider>
       <SidebarProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
+        <ConsultationProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </ConsultationProvider>
       </SidebarProvider>
     </AuthProvider>
   )

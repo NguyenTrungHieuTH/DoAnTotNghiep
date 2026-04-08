@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { Plus, Search, X, Stethoscope } from 'lucide-react'
+import { api } from '../../utils/apiClient'
+import { useAuth } from '../../context/AuthContext'
 
 const CustomerPets = () => {
+    const { user } = useAuth()
     const [pets, setPets] = useState([
         { 
             id: 1, 
@@ -46,26 +49,34 @@ const CustomerPets = () => {
     })
 
     useEffect(() => {
-        try {
-            const stored = JSON.parse(localStorage.getItem('customerPets') || '[]')
-            if (Array.isArray(stored) && stored.length > 0) {
-                setPets(stored)
-            } else {
-                localStorage.setItem('customerPets', JSON.stringify(pets))
+        const loadPets = async () => {
+            if (!user) return
+            try {
+                const data = await api.get('/pets')
+                const owned = (data || []).filter(p => p.ownerName === user.name)
+                if (owned.length > 0) {
+                    const mapped = owned.map(p => ({
+                        id: p.id,
+                        name: p.name,
+                        species: p.species,
+                        breed: p.breed || '',
+                        age: p.age || '',
+                        weight: p.weight || '',
+                        color: p.color || '',
+                        microchip: p.microchip || '',
+                        vaccinations: [],
+                        allergies: p.allergies || 'Chưa cập nhật',
+                        medicalHistory: p.medicalHistory || 'Chưa cập nhật'
+                    }))
+                    setPets(mapped)
+                }
+            } catch (e) {
+                console.error('Failed to load customer pets from API', e)
             }
-        } catch (e) {
-            console.error('Failed to load customer pets', e)
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
 
-    useEffect(() => {
-        try {
-            localStorage.setItem('customerPets', JSON.stringify(pets))
-        } catch (e) {
-            console.error('Failed to save customer pets', e)
-        }
-    }, [pets])
+        loadPets()
+    }, [user])
 
     const filteredPets = pets.filter(pet =>
         pet.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -318,26 +329,46 @@ const CustomerPets = () => {
 
                             <div className="flex gap-3 pt-2">
                                 <button
-                                    onClick={() => {
+                                    onClick={async () => {
                                         if (!formData.name.trim() || !formData.species.trim()) {
                                             alert('Vui lòng nhập tên và loài thú nuôi')
                                             return
                                         }
-                                        const newPet = {
-                                            id: Date.now(),
+
+                                        const basePet = {
                                             name: formData.name.trim(),
                                             species: formData.species.trim(),
-                                            breed: formData.breed.trim(),
-                                            age: formData.age ? parseInt(formData.age, 10) : '',
-                                            weight: formData.weight ? parseFloat(formData.weight) : '',
-                                            color: formData.color.trim(),
-                                            microchip: formData.microchip.trim(),
-                                            vaccinations: [],
-                                            allergies: formData.allergies.trim() || 'Không có',
-                                            medicalHistory: formData.medicalHistory.trim() || 'Chưa cập nhật'
+                                            breed: formData.breed.trim() || null,
+                                            age: formData.age ? parseInt(formData.age, 10) : null,
+                                            weight: formData.weight ? parseFloat(formData.weight) : null,
+                                            color: formData.color.trim() || null,
+                                            microchip: formData.microchip.trim() || null,
+                                            allergies: formData.allergies.trim() || null,
+                                            medicalHistory: formData.medicalHistory.trim() || null,
+                                            ownerName: user?.name || null
                                         }
-                                        setPets(prev => [newPet, ...prev])
-                                        setShowAddModal(false)
+
+                                        try {
+                                            const created = await api.post('/pets', basePet)
+                                            const newPet = {
+                                                id: created.id,
+                                                name: created.name,
+                                                species: created.species,
+                                                breed: created.breed || '',
+                                                age: created.age || '',
+                                                weight: created.weight || '',
+                                                color: created.color || '',
+                                                microchip: created.microchip || '',
+                                                vaccinations: [],
+                                                allergies: created.allergies || 'Không có',
+                                                medicalHistory: created.medicalHistory || 'Chưa cập nhật'
+                                            }
+                                            setPets(prev => [newPet, ...prev])
+                                            setShowAddModal(false)
+                                        } catch (e) {
+                                            console.error('Failed to create pet', e)
+                                            alert('Không thể lưu thú nuôi. Vui lòng thử lại.')
+                                        }
                                     }}
                                     className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl transition font-medium"
                                 >

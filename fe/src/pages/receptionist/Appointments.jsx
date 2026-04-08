@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Plus, Edit3, Trash2, Eye } from 'lucide-react'
+import { api } from '../../utils/apiClient'
 
 const ReceptionistAppointments = () => {
-    const [appointments, setAppointments] = useState([
-        { id: 1, pet: 'Mèo Miêu', owner: 'Nguyễn Văn A', date: '2026-03-10', time: '09:00', status: 'scheduled' },
-        { id: 2, pet: 'Chó Vàng', owner: 'Trần Thị B', date: '2026-03-10', time: '10:30', status: 'completed' }
-    ])
+    const [appointments, setAppointments] = useState([])
     const [searchTerm, setSearchTerm] = useState('')
     const navigate = useNavigate()
     
@@ -20,45 +18,20 @@ const ReceptionistAppointments = () => {
     const [formStatus, setFormStatus] = useState('scheduled')
 
     useEffect(() => {
-        try {
-            const stored = JSON.parse(localStorage.getItem('receptionistAppointments') || '[]')
-            if (Array.isArray(stored) && stored.length > 0) {
-                setAppointments(stored)
-                return
-            }
-
-            const customerAppointments = JSON.parse(localStorage.getItem('customerAppointments') || '[]')
-            if (Array.isArray(customerAppointments) && customerAppointments.length > 0) {
-                const mapped = customerAppointments.map(a => ({
-                    id: a.id,
-                    pet: a.petName || 'Không rõ',
-                    owner: a.owner || 'Khách hàng',
-                    date: a.date,
-                    time: a.time,
-                    status: a.status || 'scheduled'
-                }))
-
-                const merged = [...mapped, ...appointments].filter((item, index, arr) =>
-                    arr.findIndex(i => i.id === item.id) === index
-                )
-                setAppointments(merged)
-                localStorage.setItem('receptionistAppointments', JSON.stringify(merged))
-            } else {
-                localStorage.setItem('receptionistAppointments', JSON.stringify(appointments))
-            }
-        } catch (e) {
-            console.error('Failed to load receptionist appointments', e)
+        const loadAppointments = async () => {
+            const data = await api.get('/appointments')
+            const mapped = (data || []).map(a => ({
+                id: a.id,
+                pet: a.petName || 'N/A',
+                owner: a.ownerName || 'N/A',
+                date: a.date,
+                time: a.time,
+                status: a.status || 'scheduled'
+            }))
+            setAppointments(mapped)
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        loadAppointments()
     }, [])
-
-    useEffect(() => {
-        try {
-            localStorage.setItem('receptionistAppointments', JSON.stringify(appointments))
-        } catch (e) {
-            console.error('Failed to save receptionist appointments', e)
-        }
-    }, [appointments])
 
     const openCreateModal = () => {
         setFormId(null)
@@ -82,22 +55,50 @@ const ReceptionistAppointments = () => {
 
     const closeModal = () => setShowModal(false)
 
-    const handleSave = (e) => {
+    const handleSave = async (e) => {
         e.preventDefault()
         if (!formPet.trim() || !formOwner.trim() || !formDate || !formTime) return
 
         if (formId) {
-            // update
-            setAppointments(prev => prev.map(a => a.id === formId ? { ...a, pet: formPet.trim(), owner: formOwner.trim(), date: formDate, time: formTime, status: formStatus } : a))
+            const updated = await api.put(`/appointments/${formId}`, {
+                petName: formPet.trim(),
+                ownerName: formOwner.trim(),
+                date: formDate,
+                time: formTime,
+                status: formStatus
+            })
+            setAppointments(prev => prev.map(a => a.id === formId ? {
+                id: updated.id,
+                pet: updated.petName || formPet.trim(),
+                owner: updated.ownerName || formOwner.trim(),
+                date: updated.date,
+                time: updated.time,
+                status: updated.status
+            } : a))
         } else {
-            const newApt = { id: Date.now(), pet: formPet.trim(), owner: formOwner.trim(), date: formDate, time: formTime, status: formStatus }
+            const created = await api.post('/appointments', {
+                petName: formPet.trim(),
+                ownerName: formOwner.trim(),
+                date: formDate,
+                time: formTime,
+                status: formStatus
+            })
+            const newApt = {
+                id: created.id,
+                pet: created.petName || formPet.trim(),
+                owner: created.ownerName || formOwner.trim(),
+                date: created.date,
+                time: created.time,
+                status: created.status
+            }
             setAppointments(prev => [newApt, ...prev])
         }
         closeModal()
     }
 
-    const handleDelete = (id) => {
+    const handleDelete = async (id) => {
         if (!confirm('Bạn có chắc chắn muốn xóa lịch hẹn này?')) return
+        await api.delete(`/appointments/${id}`)
         setAppointments(prev => prev.filter(a => a.id !== id))
     }
 
